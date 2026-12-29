@@ -1,0 +1,24 @@
+{
+  "name": "StayPilot — Hospitality OS",
+  "short_name": "StayPilot",
+  "description": "Manage hotels, hostels, rooms, beds, bookings, staff, and finances.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b192c",
+  "theme_color": "#0b192c",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

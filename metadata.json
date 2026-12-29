@@ -1,0 +1,5 @@
+{
+  "name": "StayPilot",
+  "description": "Manage hotels, hostels, rooms, beds, bookings, staff, and finances.",
+  "requestFramePermissions": ["camera"]
+}
