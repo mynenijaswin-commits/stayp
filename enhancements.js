@@ -2012,10 +2012,14 @@
       return;
     }
 
-    // 2. If user already has a paid plan and clicks a different paid plan,
-    // upgrade them with 40% off via Stripe promo code UPGRADE40 (old plan will be replaced on return).
+    // 2. Paid plans always use the real Stripe-hosted Test Payment Link
+    // (never fall through to the old simulated modal).
     const paymentLink = STRIPE_PAYMENT_LINKS[planKey];
-    if (paymentLink && planKey !== activePlan) {
+    if (paymentLink) {
+      if (planKey === activePlan) {
+        showToastMessage(`You are already on the ${meta.name} plan.`);
+        return;
+      }
       const isUpgradeFromPaid = activePlan && activePlan !== 'starter';
       const targetUrl = isUpgradeFromPaid
         ? `${paymentLink}?prefilled_promo_code=UPGRADE40F`
