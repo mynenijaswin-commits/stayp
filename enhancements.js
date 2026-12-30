@@ -7004,6 +7004,20 @@
           card.style.outlineOffset = isThisActive ? '2px' : '';
         }
       }
+
+      // Replace any stale "Starter" / "Starter Plan" badge text in sidebar/header/account view
+      if (activeKey !== 'starter') {
+        const activeName = STRIPE_PLANS_META[activeKey].name;
+        const nodes = document.querySelectorAll('span, div, p, a, button, strong');
+        for (const el of nodes) {
+          if (el.children && el.children.length > 0) continue;
+          if (el.closest && el.closest('[data-sp-injected], #sp-stripe-backdrop')) continue;
+          const t = (el.innerText || el.textContent || '').trim();
+          if (/^starter(\s+plan)?$/i.test(t) && !el.closest('[data-sp-plan-key="starter"]')) {
+            el.textContent = /plan$/i.test(t) ? `${activeName} Plan` : activeName;
+          }
+        }
+      }
     }
 
     // Activate plan & show confirmation when returning from Stripe Payment Links
