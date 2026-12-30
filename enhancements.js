@@ -7016,9 +7016,23 @@
           if (/^starter(\s+plan)?$/i.test(t) && !el.closest('[data-sp-plan-key="starter"]')) {
             el.textContent = /plan$/i.test(t) ? `${activeName} Plan` : activeName;
           }
+          if (/^upgrade to pro$/i.test(t)) {
+            el.textContent = activeKey === 'sovereign' ? 'Global Sovereign ✓' : 'Manage Plan';
+          }
         }
       }
     }
+
+    // Keep sidebar "CURRENT PLAN" badge synced on every page/route change
+    const syncSidebarPlanBadge = () => {
+      try {
+        const saved = localStorage.getItem('sp_active_plan');
+        if (saved && saved !== 'starter' && STRIPE_PLANS_META[saved]) {
+          syncBasePlanCards(saved);
+        }
+      } catch {}
+    };
+    setInterval(syncSidebarPlanBadge, 1500);
 
     // Activate plan & show confirmation when returning from Stripe Payment Links
     (function handleStripeRedirectReturn() {
