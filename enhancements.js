@@ -7120,9 +7120,47 @@
         const status = params.get('stripe_status');
         const planKey = String(params.get('plan') || '').toLowerCase();
         const addonKey = String(params.get('addon') || '').toLowerCase();
+        const ADDON_KEY_TO_ID = {
+          ota_channel_pack: 'ao_ota',
+          advanced_reports_pack: 'ao_rep',
+          marketing_suite: 'ao_mkt',
+          website_builder_pro: 'ao_web',
+          extra_property_slot: 'ao_slot',
+        };
         if (status === 'success' && STRIPE_ADDON_LINKS[addonKey]) {
           const addon = STRIPE_ADDON_LINKS[addonKey];
-          showToastMessage(`Payment succeeded! ${addon.name} add-on activated — reload the page to see it active.`);
+          const addonId = ADDON_KEY_TO_ID[addonKey];
+          showToastMessage(`Payment succeeded! Activating ${addon.name}…`);
+          // Immediately persist the add-on to Supabase organizations.active_add_ons
+          const token = getAuthToken();
+          if (token && addonId) {
+            const SB_URL = 'https://tpvnrvqjuawsmufxxzwk.supabase.co';
+            const SB_KEY = 'sb_publishable_Ar5pKq2Sc9Ov6uvNBctweQ_J48-hdmV';
+            fetch(`${SB_URL}/rest/v1/organizations?select=id,active_add_ons`, {
+              headers: { apikey: SB_KEY, Authorization: `Bearer ${token}` },
+            })
+              .then((r) => r.json())
+              .then((orgs) => {
+                const org = Array.isArray(orgs) && orgs[0];
+                if (!org) return;
+                const cur = Array.isArray(org.active_add_ons) ? org.active_add_ons : [];
+                const next = cur.includes(addonId) ? cur : [...cur, addonId];
+                return fetch(`${SB_URL}/rest/v1/organizations?id=eq.${encodeURIComponent(org.id)}`, {
+                  method: 'PATCH',
+                  headers: {
+                    apikey: SB_KEY,
+                    Authorization: `Bearer ${token}`,
+                    'Content-Type': 'application/json',
+                  },
+                  body: JSON.stringify({ active_add_ons: next }),
+                });
+              })
+              .then(() => {
+                showToastMessage(`${addon.name} activated! Reloading…`);
+                setTimeout(() => window.location.reload(), 600);
+              })
+              .catch(() => {});
+          }
           const cleanUrl = `${window.location.pathname}${window.location.hash || '#/billing'}`;
           window.history.replaceState({}, document.title, cleanUrl);
         } else if (status === 'success' && STRIPE_PLANS_META[planKey]) {
