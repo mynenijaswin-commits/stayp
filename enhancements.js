@@ -7042,6 +7042,60 @@
       } catch {}
     })();
 
+    // Require exactly 10 digits for guest phone number inputs
+    (function enforceTenDigitPhone() {
+      const isPhoneInput = (el) => {
+        if (!el || el.tagName !== 'INPUT') return false;
+        const type = (el.getAttribute('type') || '').toLowerCase();
+        const name = (el.getAttribute('name') || '').toLowerCase();
+        const id = (el.getAttribute('id') || '').toLowerCase();
+        const ph = (el.getAttribute('placeholder') || '').toLowerCase();
+        const aria = (el.getAttribute('aria-label') || '').toLowerCase();
+        return type === 'tel' || /phone|mobile|tel/.test(`${name} ${id} ${ph} ${aria}`);
+      };
+
+      document.addEventListener(
+        'input',
+        (ev) => {
+          const el = ev.target;
+          if (!isPhoneInput(el)) return;
+          const digits = (el.value || '').replace(/\D+/g, '');
+          if (digits.length === 10) {
+            el.setCustomValidity('');
+            el.style.borderColor = '';
+          } else {
+            el.setCustomValidity('Please enter exactly 10 digits.');
+          }
+        },
+        true
+      );
+
+      document.addEventListener(
+        'submit',
+        (ev) => {
+          const form = ev.target;
+          if (!form || !form.querySelectorAll) return;
+          const inputs = form.querySelectorAll('input');
+          for (const el of inputs) {
+            if (!isPhoneInput(el)) continue;
+            const digits = (el.value || '').replace(/\D+/g, '');
+            if (digits.length !== 10) {
+              ev.preventDefault();
+              ev.stopPropagation();
+              if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+              el.setCustomValidity('Please enter exactly 10 digits.');
+              el.style.borderColor = '#dc2626';
+              el.focus();
+              if (typeof el.reportValidity === 'function') el.reportValidity();
+              showToastMessage('Please enter a valid 10-digit phone number.');
+              return;
+            }
+          }
+        },
+        true
+      );
+    })();
+
     // Intercept React's native "Switch to Professional / Enterprise / Starter" buttons
     // so clicking any plan opens the Stripe Test Checkout modal first.
     document.addEventListener(
