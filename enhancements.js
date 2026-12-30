@@ -3024,10 +3024,10 @@
         const org = (Array.isArray(orgs) && orgs[0]) || {};
         const addOns = Array.isArray(org.active_add_ons) ? org.active_add_ons : [];
         const planKey = String(localStorage.getItem('sp_active_plan') || org.plan_key || 'starter').toLowerCase();
-        const hasExecAccess = planKey !== 'starter' || addOns.includes('ao_rep');
+        const hasExecAccess = addOns.includes('ao_rep');
 
         if (!hasExecAccess) {
-          renderExecStatsBody(bodyEl, null, 'Upgrade required to unlock Executive Statistics.', closeDrawer);
+          renderExecStatsBody(bodyEl, null, 'Executive Report Pack add-on is required to unlock Executive Statistics.', closeDrawer);
           return;
         }
 
