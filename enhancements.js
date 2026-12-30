@@ -8083,6 +8083,234 @@
       setInterval(injectShiftActions, 1500);
     })();
 
+    // Allow the Owner to Edit or Remove staff members on #/staff (backed by Supabase)
+    (function enableStaffEditDelete() {
+      const SB_URL = 'https://tpvnrvqjuawsmufxxzwk.supabase.co';
+      const SB_KEY = 'sb_publishable_Ar5pKq2Sc9Ov6uvNBctweQ_J48-hdmV';
+
+      const isOwnerView = () => {
+        const bodyText = (document.body.innerText || '');
+        if (/role:\s*owner/i.test(bodyText)) return true;
+        const buttons = document.querySelectorAll('button');
+        for (const b of buttons) {
+          if (/add employee/i.test((b.innerText || b.textContent || '').trim())) return true;
+        }
+        return false;
+      };
+
+      const fetchStaffList = async (token) => {
+        const res = await fetch(`${SB_URL}/rest/v1/staff?select=id,full_name,email,phone,role_key,department,shift_default,status`, {
+          headers: { apikey: SB_KEY, Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) return [];
+        const data = await res.json().catch(() => []);
+        return Array.isArray(data) ? data : [];
+      };
+
+      const matchStaff = (list, cardText) => {
+        const lower = (cardText || '').toLowerCase();
+        return list.find((s) => {
+          if (s.email && lower.includes(String(s.email).toLowerCase())) return true;
+          if (s.full_name && lower.includes(String(s.full_name).toLowerCase())) return true;
+          return false;
+        });
+      };
+
+      const openEditStaffModal = (member, token) => {
+        const old = document.getElementById('sp-edit-staff-backdrop');
+        if (old) old.remove();
+
+        const backdrop = document.createElement('div');
+        backdrop.id = 'sp-edit-staff-backdrop';
+        backdrop.dataset.spInjected = '1';
+        backdrop.style.cssText = 'position:fixed;inset:0;z-index:99995;background:rgba(15,23,42,0.65);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;font-family:Inter,system-ui,sans-serif;';
+        backdrop.innerHTML = `
+          <div style="width:100%;max-width:440px;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 24px 64px rgba(15,23,42,.35);border:1px solid #e2e8f0;">
+            <div style="background:#0f172a;color:#fff;padding:16px 20px;display:flex;justify-content:space-between;align-items:center;">
+              <div>
+                <div style="font-size:15px;font-weight:800;">Edit Staff Member</div>
+                <div style="font-size:12px;color:#94a3b8;">Update details, role &amp; status</div>
+              </div>
+              <button type="button" id="sp-est-close" style="background:rgba(255,255,255,.12);border:0;color:#fff;width:28px;height:28px;border-radius:8px;cursor:pointer;font-size:18px;line-height:1;">×</button>
+            </div>
+            <form id="sp-est-form" style="padding:18px 20px;display:flex;flex-direction:column;gap:11px;">
+              <div>
+                <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Full Name</label>
+                <input id="sp-est-name" type="text" value="${String(member.full_name || '').replace(/"/g, '&quot;')}" required style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:13.5px;" />
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <div>
+                  <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Email</label>
+                  <input id="sp-est-email" type="email" value="${String(member.email || '').replace(/"/g, '&quot;')}" style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:13.5px;" />
+                </div>
+                <div>
+                  <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Phone</label>
+                  <input id="sp-est-phone" type="tel" maxlength="10" inputmode="numeric" value="${String(member.phone || '').replace(/\D+/g, '').slice(0, 10)}" style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:13.5px;" />
+                </div>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <div>
+                  <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Role</label>
+                  <select id="sp-est-role" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:13.5px;background:#fff;">
+                    ${['receptionist', 'manager', 'housekeeping', 'maintenance', 'accountant', 'admin'].map((r) => `<option value="${r}" ${String(member.role_key || 'receptionist').toLowerCase() === r ? 'selected' : ''}>${r.charAt(0).toUpperCase() + r.slice(1)}</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Status</label>
+                  <select id="sp-est-status" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:13.5px;background:#fff;">
+                    <option value="active" ${(member.status || 'active') === 'active' ? 'selected' : ''}>Active</option>
+                    <option value="inactive" ${member.status === 'inactive' ? 'selected' : ''}>Inactive</option>
+                  </select>
+                </div>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <div>
+                  <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Department</label>
+                  <input id="sp-est-dept" type="text" value="${String(member.department || 'Front Desk').replace(/"/g, '&quot;')}" style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:13.5px;" />
+                </div>
+                <div>
+                  <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Default Shift</label>
+                  <input id="sp-est-shift" type="text" value="${String(member.shift_default || '08:00-16:00').replace(/"/g, '&quot;')}" style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:13.5px;" />
+                </div>
+              </div>
+              <button type="submit" id="sp-est-save" style="margin-top:4px;padding:10px 14px;border-radius:10px;border:0;background:#0f766e;color:#fff;font-size:14px;font-weight:700;cursor:pointer;">Save Staff Member</button>
+            </form>
+          </div>
+        `;
+
+        backdrop.querySelector('#sp-est-close').addEventListener('click', () => backdrop.remove());
+        backdrop.addEventListener('click', (e) => { if (e.target === backdrop) backdrop.remove(); });
+        const phoneInput = backdrop.querySelector('#sp-est-phone');
+        if (phoneInput) {
+          phoneInput.addEventListener('input', () => {
+            phoneInput.value = phoneInput.value.replace(/\D+/g, '').slice(0, 10);
+          });
+        }
+
+        backdrop.querySelector('#sp-est-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const fullName = backdrop.querySelector('#sp-est-name').value.trim();
+          if (!/^[A-Za-z\s]+$/.test(fullName)) {
+            showToastMessage('Name cannot contain numbers or special characters.');
+            return;
+          }
+          const saveBtn = backdrop.querySelector('#sp-est-save');
+          saveBtn.disabled = true;
+          saveBtn.textContent = 'Saving…';
+          try {
+            const res = await fetch(`${SB_URL}/rest/v1/staff?id=eq.${encodeURIComponent(member.id)}`, {
+              method: 'PATCH',
+              headers: {
+                apikey: SB_KEY,
+                Authorization: `Bearer ${token}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                full_name: fullName,
+                email: backdrop.querySelector('#sp-est-email').value.trim(),
+                phone: backdrop.querySelector('#sp-est-phone').value.replace(/\D+/g, '').slice(0, 10),
+                role_key: backdrop.querySelector('#sp-est-role').value,
+                department: backdrop.querySelector('#sp-est-dept').value.trim(),
+                shift_default: backdrop.querySelector('#sp-est-shift').value.trim(),
+                status: backdrop.querySelector('#sp-est-status').value,
+              }),
+            });
+            if (!res.ok) {
+              showToastMessage('Could not update staff member (owner permission required).');
+              saveBtn.disabled = false;
+              saveBtn.textContent = 'Save Staff Member';
+              return;
+            }
+            backdrop.remove();
+            showToastMessage(`Updated "${fullName}". Reloading…`);
+            setTimeout(() => window.location.reload(), 450);
+          } catch {
+            showToastMessage('Network error while updating staff member.');
+            saveBtn.disabled = false;
+            saveBtn.textContent = 'Save Staff Member';
+          }
+        });
+        document.body.appendChild(backdrop);
+      };
+
+      const injectStaffActions = () => {
+        if (!/^#\/staff/i.test(window.location.hash || '')) return;
+        if (!isOwnerView()) return;
+        // Skip Shift Schedules table rows
+        const cards = document.querySelectorAll('#root div[class*="rounded-xl"], #root div[class*="rounded-2xl"]');
+        for (const card of cards) {
+          if (card.querySelector('[data-sp-staff-actions]')) continue;
+          if (card.closest('table, [data-sp-injected]')) continue;
+          const txt = (card.innerText || card.textContent || '');
+          if (txt.length > 500 || txt.length < 15) continue;
+          if (!/(receptionist|manager|housekeeping|maintenance|accountant|admin|front desk|shift)/i.test(txt)) continue;
+          if (card.querySelectorAll('div[class*="rounded-xl"], div[class*="rounded-2xl"]').length > 0) continue;
+
+          const bar = document.createElement('div');
+          bar.dataset.spInjected = '1';
+          bar.dataset.spStaffActions = '1';
+          bar.style.cssText = 'display:flex;gap:8px;margin-top:10px;padding-top:10px;border-top:1px solid #f1f5f9;';
+
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.textContent = 'Edit';
+          editBtn.style.cssText = 'padding:5px 12px;border-radius:7px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-size:12px;font-weight:700;cursor:pointer;';
+          editBtn.addEventListener('click', async (ev) => {
+            ev.stopPropagation();
+            const token = getAuthToken();
+            if (!token) { showToastMessage('Please sign in first.'); return; }
+            const list = await fetchStaffList(token);
+            const member = matchStaff(list, card.innerText || card.textContent || '');
+            if (!member) { showToastMessage('Could not find this staff member in database.'); return; }
+            openEditStaffModal(member, token);
+          });
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.textContent = 'Remove';
+          delBtn.style.cssText = 'padding:5px 12px;border-radius:7px;border:1px solid #fecaca;background:#fef2f2;color:#dc2626;font-size:12px;font-weight:700;cursor:pointer;';
+          delBtn.addEventListener('click', async (ev) => {
+            ev.stopPropagation();
+            const token = getAuthToken();
+            if (!token) { showToastMessage('Please sign in first.'); return; }
+            const list = await fetchStaffList(token);
+            const member = matchStaff(list, card.innerText || card.textContent || '');
+            if (!member) { showToastMessage('Could not find this staff member in database.'); return; }
+            if (!window.confirm(`Remove staff member "${member.full_name}"? This cannot be undone.`)) return;
+            try {
+              const res = await fetch(`${SB_URL}/rest/v1/staff?id=eq.${encodeURIComponent(member.id)}`, {
+                method: 'DELETE',
+                headers: {
+                  apikey: SB_KEY,
+                  Authorization: `Bearer ${token}`,
+                  Prefer: 'return=representation',
+                },
+              });
+              if (!res.ok) {
+                showToastMessage('Could not remove staff member.');
+                return;
+              }
+              const deleted = await res.json().catch(() => []);
+              if (!Array.isArray(deleted) || deleted.length === 0) {
+                showToastMessage('Staff member could not be removed (owner permission required).');
+                return;
+              }
+              card.remove();
+              showToastMessage(`Removed staff member "${member.full_name}".`);
+            } catch {
+              showToastMessage('Network error while removing staff member.');
+            }
+          });
+
+          bar.appendChild(editBtn);
+          bar.appendChild(delBtn);
+          card.appendChild(bar);
+        }
+      };
+
+      setInterval(injectStaffActions, 1500);
+    })();
+
     // Prevent white-screen crashes on #/tasks by showing a clean recovery panel if #root goes empty
     (function guardTasksWhiteScreen() {
       const renderFallback = () => {
