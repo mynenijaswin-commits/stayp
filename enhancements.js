@@ -7375,8 +7375,15 @@
             showToastMessage('Could not delete guest (check permissions or active bookings).');
             return;
           }
-          if (cardEl) cardEl.remove();
+          // Close the View Profile modal cleanly (don't leave the dark backdrop behind)
+          const closeBtn = cardEl
+            ? cardEl.querySelector('button[aria-label*="close" i], button[title*="close" i], button:first-child')
+            : null;
+          if (closeBtn) {
+            try { closeBtn.click(); } catch {}
+          }
           showToastMessage(`Deleted guest "${fullName}".`);
+          setTimeout(() => window.location.reload(), 600);
         } catch {
           showToastMessage('Network error while deleting guest.');
         }
