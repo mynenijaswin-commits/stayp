@@ -8516,8 +8516,17 @@
       const saveHistoryEntry = (entry) => {
         try {
           const arr = readHistory();
-          arr.unshift(entry);
-          localStorage.setItem(HISTORY_KEY, JSON.stringify(arr.slice(0, 50)));
+          // Avoid exact duplicates within 5 seconds of each other
+          const isDup = arr.some(
+            (e) =>
+              e.item === entry.item &&
+              e.type === entry.type &&
+              Math.abs(new Date(e.date).getTime() - new Date(entry.date).getTime()) < 5000
+          );
+          if (!isDup) {
+            arr.unshift(entry);
+            localStorage.setItem(HISTORY_KEY, JSON.stringify(arr.slice(0, 500)));
+          }
         } catch {}
       };
 
