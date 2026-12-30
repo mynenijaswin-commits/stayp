@@ -6941,7 +6941,7 @@
           setTimeout(applyActivePlan, 600);
           setTimeout(applyActivePlan, 1500);
           setTimeout(applyActivePlan, 3000);
-          showToastMessage(`Payment succeeded! You are now on the ${meta.name} plan.`);
+          showToastMessage(`Payment succeeded! You are now on the ${meta.name} plan — reload the page to see your updated plan.`);
 
           // Also attempt to persist via backend if available & authenticated
           const token = getAuthToken();
