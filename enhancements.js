@@ -1858,6 +1858,14 @@
     sovereign: 'https://buy.stripe.com/test_6oU8wP4Ju6dW4Vc8hJfAc06',
   };
 
+  const STRIPE_ADDON_LINKS = {
+    ota_channel_pack: { name: 'Multi-Channel iCal Sync Pack', url: 'https://buy.stripe.com/test_dRmeVda3O8m40EW2XpfAc07' },
+    advanced_reports_pack: { name: 'Executive Report Pack', url: 'https://buy.stripe.com/test_4gMfZhfo86dW2N4fKbfAc08' },
+    marketing_suite: { name: 'Growth Marketing Suite', url: 'https://buy.stripe.com/test_4gM5kDek4fOwfzQ0PhfAc09' },
+    website_builder_pro: { name: 'Direct Booking Site Pro', url: 'https://buy.stripe.com/test_dRm6oH0te9q8gDU9lNfAc0a' },
+    extra_property_slot: { name: 'Additional Property Slot (+1)', url: 'https://buy.stripe.com/test_aFafZhgsceKsbjAfKbfAc0b' },
+  };
+
   function getPaidPlans() {
     try {
       const raw = JSON.parse(localStorage.getItem('sp_paid_plans') || '[]');
@@ -7088,7 +7096,13 @@
         const params = new URLSearchParams(window.location.search);
         const status = params.get('stripe_status');
         const planKey = String(params.get('plan') || '').toLowerCase();
-        if (status === 'success' && STRIPE_PLANS_META[planKey]) {
+        const addonKey = String(params.get('addon') || '').toLowerCase();
+        if (status === 'success' && STRIPE_ADDON_LINKS[addonKey]) {
+          const addon = STRIPE_ADDON_LINKS[addonKey];
+          showToastMessage(`Payment succeeded! ${addon.name} add-on activated — reload the page to see it active.`);
+          const cleanUrl = `${window.location.pathname}${window.location.hash || '#/billing'}`;
+          window.history.replaceState({}, document.title, cleanUrl);
+        } else if (status === 'success' && STRIPE_PLANS_META[planKey]) {
           const meta = STRIPE_PLANS_META[planKey];
           // Replace the old plan with the newly purchased plan (user loses the old plan)
           try {
@@ -7288,6 +7302,42 @@
         true
       );
     })();
+
+    // Intercept React's add-on purchase buttons and send them to Stripe Test Payment Links
+    document.addEventListener(
+      'click',
+      (ev) => {
+        if (!ev.target || typeof ev.target.closest !== 'function') return;
+        const btn = ev.target.closest('button');
+        if (!btn || btn.disabled) return;
+        const label = (btn.innerText || btn.textContent || '').trim();
+        if (!/^(add|enable|activate|buy|subscribe|get)\b/i.test(label)) return;
+        if (/^(active|remove|disable|cancel|added)/i.test(label)) return;
+        const card = btn.closest('div[class*="border"], div[class*="rounded"], article, section');
+        if (!card) return;
+        const cardText = (card.innerText || card.textContent || '').toLowerCase();
+        for (const [key, info] of Object.entries(STRIPE_ADDON_LINKS)) {
+          if (cardText.includes(info.name.toLowerCase())) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+            let targetUrl = info.url;
+            try {
+              const token = getAuthToken();
+              if (token && token.split('.').length === 3) {
+                const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+                if (payload && payload.sub) {
+                  targetUrl = `${info.url}?client_reference_id=${encodeURIComponent(payload.sub)}`;
+                }
+              }
+            } catch {}
+            window.location.href = targetUrl;
+            return;
+          }
+        }
+      },
+      true
+    );
 
     // Intercept React's native "Switch to Professional / Enterprise / Starter" buttons
     // so clicking any plan opens the Stripe Test Checkout modal first.
