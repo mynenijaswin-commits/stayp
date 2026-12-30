@@ -1845,45 +1845,361 @@
   }
 
   async function switchPlan(planKey, btn) {
-    const token = getAuthToken();
-    if (!token) {
-      window.location.hash = '#/signup';
-      return;
-    }
-    const prevText = btn.textContent;
-    btn.disabled = true;
-    btn.textContent = 'Switching plan…';
+    openStripeTestCheckout(planKey, btn);
+  }
+
+  // ---------- Stripe Test Payment Checkout Modal (All 5 Plans) ----------
+  const STRIPE_PLANS_META = {
+    starter: { name: 'Starter', monthlyUsd: 0, tagline: 'Free plan • 1 property, up to 10 rooms' },
+    professional: { name: 'Professional', monthlyUsd: 19, tagline: 'Core ADR/RevPAR, 2-way OTA sync & QR passes' },
+    enterprise: { name: 'Enterprise', monthlyUsd: 101, tagline: 'Unlimited properties, GOPPAR, CSV exports & API' },
+    scale: { name: 'Chain Scale', monthlyUsd: 599, tagline: '30/60/90d forecasting, group P&L & rate parity' },
+    sovereign: { name: 'Global Sovereign', monthlyUsd: 1999, tagline: 'Health Index, anomalies, boardroom packs & SSO' },
+  };
+
+  function formatCardNumberInput(val) {
+    return String(val || '').replace(/\D+/g, '').slice(0, 16).replace(/(\d{4})(?=\d)/g, '$1 ');
+  }
+
+  function formatExpInput(val) {
+    const d = String(val || '').replace(/\D+/g, '').slice(0, 4);
+    if (d.length >= 3) return `${d.slice(0, 2)}/${d.slice(2)}`;
+    return d;
+  }
+
+  function ensureStripeModalStyles() {
+    if (document.getElementById('sp-stripe-styles')) return;
+    const style = document.createElement('style');
+    style.id = 'sp-stripe-styles';
+    style.textContent = `
+      .sp-stripe-backdrop {
+        position: fixed; inset: 0; z-index: 99990;
+        background: rgba(11, 25, 44, 0.72); backdrop-filter: blur(6px);
+        display: flex; align-items: center; justify-content: center; padding: 16px;
+        font-family: Inter, system-ui, -apple-system, sans-serif;
+      }
+      .sp-stripe-modal {
+        width: 100%; max-width: 460px; background: #fff; color: #0f172a;
+        border-radius: 16px; box-shadow: 0 24px 64px rgba(15, 23, 42, 0.35);
+        overflow: hidden; border: 1px solid #e2e8f0;
+      }
+      .sp-stripe-head {
+        background: linear-gradient(135deg, #0b192c 0%, #1e293b 100%);
+        color: #fff; padding: 18px 20px; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+      }
+      .sp-stripe-badge {
+        display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.04em;
+        text-transform: uppercase; background: #f59e0b; color: #0f172a;
+        padding: 2px 8px; border-radius: 999px; margin-bottom: 6px;
+      }
+      .sp-stripe-title { font-size: 18px; font-weight: 700; margin: 0; }
+      .sp-stripe-sub { font-size: 12.5px; color: #cbd5e1; margin-top: 3px; }
+      .sp-stripe-close {
+        background: rgba(255,255,255,0.12); border: 0; color: #fff; width: 30px; height: 30px;
+        border-radius: 8px; cursor: pointer; font-size: 18px; line-height: 1;
+      }
+      .sp-stripe-close:hover { background: rgba(255,255,255,0.22); }
+      .sp-stripe-body { padding: 18px 20px 20px; }
+      .sp-stripe-cycle {
+        display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px;
+        background: #f1f5f9; padding: 4px; border-radius: 10px;
+      }
+      .sp-stripe-cycle button {
+        border: 0; background: transparent; padding: 8px 10px; border-radius: 8px;
+        font-size: 13px; font-weight: 600; color: #475569; cursor: pointer;
+      }
+      .sp-stripe-cycle button.is-active {
+        background: #fff; color: #0f172a; box-shadow: 0 1px 4px rgba(15,23,42,0.1);
+      }
+      .sp-stripe-summary {
+        display: flex; align-items: baseline; justify-content: space-between;
+        padding: 12px 14px; border-radius: 10px; background: #f8fafc; border: 1px solid #e2e8f0; margin-bottom: 14px;
+      }
+      .sp-stripe-price { font-size: 24px; font-weight: 800; color: #0f172a; }
+      .sp-stripe-period { font-size: 12.5px; color: #64748b; }
+      .sp-stripe-field { margin-bottom: 11px; }
+      .sp-stripe-field label { display: block; font-size: 12px; font-weight: 600; color: #334155; margin-bottom: 4px; }
+      .sp-stripe-field input {
+        width: 100%; box-sizing: border-box; padding: 9px 11px; border-radius: 8px;
+        border: 1px solid #cbd5e1; font-size: 14px; color: #0f172a; outline: none;
+      }
+      .sp-stripe-field input:focus { border-color: #635bff; box-shadow: 0 0 0 3px rgba(99, 91, 255, 0.15); }
+      .sp-stripe-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+      .sp-stripe-presets {
+        display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px;
+      }
+      .sp-stripe-presets button {
+        border: 1px solid #cbd5e1; background: #fff; color: #334155; border-radius: 6px;
+        padding: 4px 8px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+      }
+      .sp-stripe-presets button:hover { border-color: #635bff; color: #635bff; }
+      .sp-stripe-error {
+        background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c;
+        border-radius: 8px; padding: 8px 10px; font-size: 12.5px; margin-bottom: 12px;
+      }
+      .sp-stripe-success {
+        background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534;
+        border-radius: 10px; padding: 14px; font-size: 13.5px; text-align: center;
+      }
+      .sp-stripe-pay {
+        width: 100%; border: 0; border-radius: 10px; padding: 11px 14px;
+        background: #635bff; color: #fff; font-size: 14.5px; font-weight: 700; cursor: pointer;
+        transition: opacity .15s;
+      }
+      .sp-stripe-pay:hover { opacity: 0.94; }
+      .sp-stripe-pay:disabled { opacity: 0.6; cursor: not-allowed; }
+      .sp-stripe-foot {
+        margin-top: 10px; text-align: center; font-size: 11.5px; color: #64748b;
+      }
+      .sp-stripe-card-btn {
+        margin-top: 8px; width: 100%; border: 1px solid #635bff; background: #f5f4ff;
+        color: #4f46e5; border-radius: 8px; padding: 8px 10px; font-size: 12.5px;
+        font-weight: 700; cursor: pointer; transition: background .15s;
+      }
+      .sp-stripe-card-btn:hover { background: #ebe9ff; }
+    `;
+    document.head.appendChild(style);
+  }
+
+  function closeStripeModal() {
+    const existing = document.getElementById('sp-stripe-backdrop');
+    if (existing) existing.remove();
+  }
+
+  async function openStripeTestCheckout(planKey, triggerBtn) {
+    ensureStripeModalStyles();
+    closeStripeModal();
+
+    const meta = STRIPE_PLANS_META[planKey] || STRIPE_PLANS_META.professional;
+    const isFree = meta.monthlyUsd <= 0;
+    let billingCycle = 'monthly';
+
+    // If a real Stripe secret key is configured on the server, create a session and redirect
     try {
-      const res = await fetch('/api/plans/switch', {
+      const preRes = await fetch('/api/stripe/create-checkout-session', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({ planKey }),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ planKey, billingCycle }),
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        showToastMessage(data.error || 'Could not switch plan.');
-        btn.disabled = false;
-        btn.textContent = prevText;
+      const preData = await preRes.json().catch(() => ({}));
+      if (preRes.ok && preData.mode === 'stripe_redirect' && preData.url) {
+        window.location.href = preData.url;
         return;
       }
-      aiState.status = {
-        ...(aiState.status || { authenticated: true }),
-        authenticated: true,
-        planKey: data.planKey,
-        planName: data.planName,
-        statsTier: data.statsTier,
-      };
-      updateAiTriggerBadge(data.planKey);
-      syncPremiumPlanCards(data.planKey);
-      showToastMessage(data.message || `Switched to ${data.planName}!`);
-      fetchAiStatus();
     } catch {
-      showToastMessage('Network error while switching plan.');
-      btn.disabled = false;
-      btn.textContent = prevText;
+      // Fall through cleanly to the built-in simulated Stripe test modal
+    }
+
+    const backdrop = document.createElement('div');
+    backdrop.id = 'sp-stripe-backdrop';
+    backdrop.className = 'sp-stripe-backdrop';
+    backdrop.dataset.spInjected = '1';
+
+    const getAmountInfo = () => {
+      const mo = billingCycle === 'annual' ? Math.round(meta.monthlyUsd * 0.8) : meta.monthlyUsd;
+      const total = billingCycle === 'annual' ? mo * 12 : mo;
+      return { mo, total };
+    };
+
+    const render = () => {
+      const { mo, total } = getAmountInfo();
+      backdrop.innerHTML = `
+        <div class="sp-stripe-modal" role="dialog" aria-modal="true" aria-label="Stripe Test Checkout">
+          <div class="sp-stripe-head">
+            <div>
+              <span class="sp-stripe-badge">Stripe Test Mode</span>
+              <h3 class="sp-stripe-title">${meta.name} Plan</h3>
+              <div class="sp-stripe-sub">${meta.tagline}</div>
+            </div>
+            <button type="button" class="sp-stripe-close" data-sp-stripe-close aria-label="Close">×</button>
+          </div>
+          <div class="sp-stripe-body">
+            ${isFree ? '' : `
+              <div class="sp-stripe-cycle">
+                <button type="button" data-cycle="monthly" class="${billingCycle === 'monthly' ? 'is-active' : ''}">Monthly</button>
+                <button type="button" data-cycle="annual" class="${billingCycle === 'annual' ? 'is-active' : ''}">Annual (Save 20%)</button>
+              </div>
+            `}
+            <div class="sp-stripe-summary">
+              <div>
+                <div style="font-size:12.5px;font-weight:600;color:#475569;">${isFree ? 'Total due today' : billingCycle === 'annual' ? 'Billed annually' : 'Billed monthly'}</div>
+                ${isFree || billingCycle !== 'annual' ? '' : `<div class="sp-stripe-period">$${mo}/mo equivalent</div>`}
+              </div>
+              <div style="text-align:right;">
+                <span class="sp-stripe-price">$${total.toLocaleString()}</span>
+                <span class="sp-stripe-period">${isFree ? '/forever' : billingCycle === 'annual' ? '/yr' : '/mo'}</span>
+              </div>
+            </div>
+            <div id="sp-stripe-error" class="sp-stripe-error" hidden></div>
+            <form id="sp-stripe-form">
+              <div class="sp-stripe-field">
+                <label for="sp-stripe-email">Receipt Email</label>
+                <input id="sp-stripe-email" type="email" placeholder="owner@hotel.com" value="" />
+              </div>
+              ${isFree ? '' : `
+                <div class="sp-stripe-presets">
+                  <button type="button" data-preset="4242 4242 4242 4242">✓ Visa 4242</button>
+                  <button type="button" data-preset="5555 5555 5555 4444">✓ MC 4444</button>
+                  <button type="button" data-preset="4000 0000 0000 0002">✗ Decline 0002</button>
+                  <button type="button" data-preset="4000 0000 0000 9995">✗ Funds 9995</button>
+                </div>
+                <div class="sp-stripe-field">
+                  <label for="sp-stripe-name">Cardholder Name</label>
+                  <input id="sp-stripe-name" type="text" placeholder="Jane Doe" value="Test Owner" required />
+                </div>
+                <div class="sp-stripe-field">
+                  <label for="sp-stripe-card">Card Number (Test)</label>
+                  <input id="sp-stripe-card" type="text" inputmode="numeric" placeholder="4242 4242 4242 4242" value="4242 4242 4242 4242" required />
+                </div>
+                <div class="sp-stripe-row">
+                  <div class="sp-stripe-field">
+                    <label for="sp-stripe-exp">Expiry</label>
+                    <input id="sp-stripe-exp" type="text" inputmode="numeric" placeholder="12/30" value="12/30" required />
+                  </div>
+                  <div class="sp-stripe-field">
+                    <label for="sp-stripe-cvc">CVC</label>
+                    <input id="sp-stripe-cvc" type="text" inputmode="numeric" placeholder="424" value="424" maxlength="4" required />
+                  </div>
+                </div>
+              `}
+              <button type="submit" class="sp-stripe-pay" id="sp-stripe-submit">
+                ${isFree ? `Activate ${meta.name} (Free)` : `Pay $${total.toLocaleString()} (Test Mode)`}
+              </button>
+              <div class="sp-stripe-foot">No real money is charged. Powered by StayPilot Stripe Test Mode.</div>
+            </form>
+          </div>
+        </div>
+      `;
+
+      backdrop.querySelector('[data-sp-stripe-close]').addEventListener('click', closeStripeModal);
+      backdrop.querySelectorAll('[data-cycle]').forEach((b) => {
+        b.addEventListener('click', () => {
+          billingCycle = b.dataset.cycle;
+          render();
+        });
+      });
+
+      const cardInput = backdrop.querySelector('#sp-stripe-card');
+      const expInput = backdrop.querySelector('#sp-stripe-exp');
+      if (cardInput) {
+        cardInput.addEventListener('input', () => {
+          cardInput.value = formatCardNumberInput(cardInput.value);
+        });
+      }
+      if (expInput) {
+        expInput.addEventListener('input', () => {
+          expInput.value = formatExpInput(expInput.value);
+        });
+      }
+      backdrop.querySelectorAll('[data-preset]').forEach((b) => {
+        b.addEventListener('click', () => {
+          if (cardInput) cardInput.value = b.dataset.preset;
+        });
+      });
+
+      const form = backdrop.querySelector('#sp-stripe-form');
+      form.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const errBox = backdrop.querySelector('#sp-stripe-error');
+        const submitBtn = backdrop.querySelector('#sp-stripe-submit');
+        errBox.hidden = true;
+        submitBtn.disabled = true;
+        submitBtn.textContent = isFree ? 'Activating…' : 'Processing test payment…';
+
+        try {
+          const headers = { 'Content-Type': 'application/json' };
+          const token = getAuthToken();
+          if (token) headers.Authorization = `Bearer ${token}`;
+
+          const res = await fetch('/api/stripe/confirm-test-payment', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              planKey,
+              billingCycle,
+              email: backdrop.querySelector('#sp-stripe-email')?.value || '',
+              cardName: backdrop.querySelector('#sp-stripe-name')?.value || '',
+              cardNumber: cardInput ? cardInput.value : '',
+              exp: expInput ? expInput.value : '',
+              cvc: backdrop.querySelector('#sp-stripe-cvc')?.value || '',
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            errBox.textContent = data.error || 'Test payment failed.';
+            errBox.hidden = false;
+            submitBtn.disabled = false;
+            submitBtn.textContent = isFree ? `Activate ${meta.name} (Free)` : `Pay $${total.toLocaleString()} (Test Mode)`;
+            return;
+          }
+
+          aiState.status = {
+            ...(aiState.status || { authenticated: !!token }),
+            authenticated: !!token,
+            planKey: data.planKey,
+            planName: data.planName,
+            statsTier: data.statsTier,
+          };
+          updateAiTriggerBadge(data.planKey);
+          syncPremiumPlanCards(data.planKey);
+          if (triggerBtn && !isFree) {
+            triggerBtn.textContent = 'Active Plan ✓';
+          }
+          showToastMessage(data.message || `Activated ${data.planName}!`);
+
+          const body = backdrop.querySelector('.sp-stripe-body');
+          body.innerHTML = `
+            <div class="sp-stripe-success">
+              <div style="font-size:28px;margin-bottom:6px;">✓</div>
+              <div style="font-size:16px;font-weight:700;margin-bottom:4px;">${data.planName} Plan Activated</div>
+              <div style="margin-bottom:8px;">${data.message}</div>
+              <div style="font-size:11.5px;color:#475569;">Payment Intent: <code>${data.paymentIntentId}</code></div>
+            </div>
+            <button type="button" class="sp-stripe-pay" style="margin-top:14px;background:#0f172a;" data-sp-stripe-done>Done</button>
+          `;
+          body.querySelector('[data-sp-stripe-done]').addEventListener('click', closeStripeModal);
+          fetchAiStatus();
+        } catch {
+          errBox.textContent = 'Network error while processing test payment.';
+          errBox.hidden = false;
+          submitBtn.disabled = false;
+          submitBtn.textContent = isFree ? `Activate ${meta.name} (Free)` : `Pay $${total.toLocaleString()} (Test Mode)`;
+        }
+      });
+    };
+
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) closeStripeModal();
+    });
+    render();
+    document.body.appendChild(backdrop);
+  }
+
+  function injectStripeButtonsOnBaseCards() {
+    const allDivs = document.querySelectorAll('div');
+    for (const grid of allDivs) {
+      if (!grid.children || grid.children.length < 3 || grid.children.length > 6) continue;
+      if (!isBasePricingGrid(grid)) continue;
+      for (const card of Array.from(grid.children)) {
+        const tier = classifyPricingCard(card);
+        if (!tier || card.querySelector('[data-sp-stripe-plan-btn]')) continue;
+        const meta = STRIPE_PLANS_META[tier];
+        if (!meta) continue;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'sp-stripe-card-btn';
+        btn.dataset.spInjected = '1';
+        btn.dataset.spStripePlanBtn = tier;
+        btn.textContent = meta.monthlyUsd > 0
+          ? `Test Stripe Checkout ($${meta.monthlyUsd}/mo) →`
+          : 'Activate Starter (Test Mode) →';
+        btn.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          openStripeTestCheckout(tier, btn);
+        });
+        card.appendChild(btn);
+      }
     }
   }
 
@@ -6483,6 +6799,7 @@
       setTimeout(() => syncOfflineCheckIns(false), 1800);
     }
     runScan();
+    injectStripeButtonsOnBaseCards();
     showPendingToast();
     window.addEventListener(
       'scroll',
