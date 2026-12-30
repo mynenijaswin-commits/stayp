@@ -7058,7 +7058,7 @@
       } catch {}
     })();
 
-    // Require exactly 10 digits for guest phone number inputs
+    // Require valid 10-digit or Indian (+91 / 0 + [6-9]XXXXXXXXX) phone numbers
     (function enforceTenDigitPhone() {
       const isPhoneInput = (el) => {
         if (!el || el.tagName !== 'INPUT') return false;
@@ -7070,17 +7070,29 @@
         return type === 'tel' || /phone|mobile|tel/.test(`${name} ${id} ${ph} ${aria}`);
       };
 
+      const isValidPhone = (raw) => {
+        const digits = String(raw || '').replace(/\D+/g, '');
+        // Standard 10-digit number
+        if (digits.length === 10) return true;
+        // Indian mobile number with 0 prefix (0 + 6-9 + 9 digits)
+        if (digits.length === 11 && /^0[6-9]\d{9}$/.test(digits)) return true;
+        // Indian mobile number with 91 country code (91 + 6-9 + 9 digits)
+        if (digits.length === 12 && /^91[6-9]\d{9}$/.test(digits)) return true;
+        return false;
+      };
+
+      const PHONE_MSG = 'Please enter a valid 10-digit phone number (or Indian +91 / 0 followed by 10 digits starting with 6-9).';
+
       document.addEventListener(
         'input',
         (ev) => {
           const el = ev.target;
           if (!isPhoneInput(el)) return;
-          const digits = (el.value || '').replace(/\D+/g, '');
-          if (digits.length === 10) {
+          if (isValidPhone(el.value)) {
             el.setCustomValidity('');
             el.style.borderColor = '';
           } else {
-            el.setCustomValidity('Please enter exactly 10 digits.');
+            el.setCustomValidity(PHONE_MSG);
           }
         },
         true
@@ -7094,16 +7106,15 @@
           const inputs = form.querySelectorAll('input');
           for (const el of inputs) {
             if (!isPhoneInput(el)) continue;
-            const digits = (el.value || '').replace(/\D+/g, '');
-            if (digits.length !== 10) {
+            if (!isValidPhone(el.value)) {
               ev.preventDefault();
               ev.stopPropagation();
               if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
-              el.setCustomValidity('Please enter exactly 10 digits.');
+              el.setCustomValidity(PHONE_MSG);
               el.style.borderColor = '#dc2626';
               el.focus();
               if (typeof el.reportValidity === 'function') el.reportValidity();
-              showToastMessage('Please enter a valid 10-digit phone number.');
+              showToastMessage(PHONE_MSG);
               return;
             }
           }
