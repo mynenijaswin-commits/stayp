@@ -8036,11 +8036,74 @@
             action: String(action || 'Event'),
             detail: String(detail || ''),
           });
-          localStorage.setItem(AUDIT_KEY, JSON.stringify(arr.slice(0, 200)));
+          localStorage.setItem(AUDIT_KEY, JSON.stringify(arr.slice(0, 500)));
         } catch {}
       };
 
       window.__spLogAudit = logEvent;
+
+      // Helper to get a readable field label
+      const getFieldName = (el) => {
+        if (!el) return 'Field';
+        if (el.id) {
+          const lbl = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
+          if (lbl && lbl.textContent) return lbl.textContent.trim().slice(0, 40);
+        }
+        const wrapLbl = el.closest && el.closest('label');
+        if (wrapLbl && wrapLbl.textContent) return wrapLbl.textContent.trim().slice(0, 40);
+        return (
+          el.getAttribute('aria-label') ||
+          el.getAttribute('placeholder') ||
+          el.getAttribute('name') ||
+          el.id ||
+          el.tagName ||
+          'Field'
+        ).slice(0, 40);
+      };
+
+      // Mask sensitive values (passwords, card numbers, CVC)
+      const safeVal = (el, val) => {
+        const type = String(el.type || '').toLowerCase();
+        const name = String(getFieldName(el)).toLowerCase();
+        if (type === 'password' || /password|cvc|cvv|card|secret|token/.test(name)) return '••••••';
+        const s = String(val ?? '').trim();
+        return s.length > 60 ? `${s.slice(0, 60)}…` : (s || '(empty)');
+      };
+
+      // Track previous values on focus so we can log "old → new"
+      document.addEventListener('focusin', (ev) => {
+        const el = ev.target;
+        if (!el || !/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) return;
+        try { el.dataset.spPrevVal = el.type === 'checkbox' ? String(el.checked) : String(el.value ?? ''); } catch {}
+      }, true);
+
+      // Log every field change (phone number, tax rate, names, dates, status, etc.)
+      document.addEventListener('change', (ev) => {
+        const el = ev.target;
+        if (!el || !/^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) return;
+        if (el.closest && el.closest('#sp-audit-log-panel')) return;
+        const field = getFieldName(el);
+        const newVal = el.type === 'checkbox' ? String(el.checked) : safeVal(el, el.value);
+        const prevRaw = el.dataset ? el.dataset.spPrevVal : undefined;
+        const prevVal = prevRaw !== undefined ? safeVal(el, prevRaw) : undefined;
+        const detail = prevVal !== undefined && prevVal !== newVal
+          ? `${prevVal} → ${newVal} (${window.location.hash || '#/'})`
+          : `Set to ${newVal} (${window.location.hash || '#/'})`;
+        logEvent('Field Change', `Changed ${field}`, detail);
+        try { el.dataset.spPrevVal = el.type === 'checkbox' ? String(el.checked) : String(el.value ?? ''); } catch {}
+      }, true);
+
+      // Log form submissions
+      document.addEventListener('submit', (ev) => {
+        const form = ev.target;
+        if (!form || form.id === 'sp-audit-log-panel') return;
+        logEvent('Form', 'Form Submitted', `Route: ${window.location.hash || '#/'}`);
+      }, true);
+
+      // Log route/tab navigation
+      window.addEventListener('hashchange', () => {
+        logEvent('Navigation', 'Opened Page', window.location.hash || '#/');
+      });
 
       // Capture notable events automatically
       try {
@@ -8056,8 +8119,9 @@
       document.addEventListener('click', (ev) => {
         const btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
         if (!btn) return;
-        const txt = (btn.innerText || btn.textContent || '').trim();
-        if (/^(delete guest|remove|delete|save booking|save shift|save staff|deactivate)$/i.test(txt)) {
+        if (btn.closest && btn.closest('#sp-audit-log-panel')) return;
+        const txt = (btn.innerText || btn.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 50);
+        if (txt && /(delete|remove|save|update|create|add|edit|switch|upgrade|downgrade|activate|deactivate|export|download|print|check.?in|check.?out|cancel|confirm)/i.test(txt)) {
           logEvent('Action', txt, `Route: ${window.location.hash || '#/'}`);
         }
       }, true);
