@@ -7570,8 +7570,8 @@
         const type = (el.getAttribute('type') || '').toLowerCase();
         return type === 'email' || /\bemail\b/.test(getInputContext(el));
       };
-      const ALLOWED_EMAIL_RE = /^[a-z0-9._%+-]+@(gmail|yahoo)\.(com|net)$/i;
-      const EMAIL_MSG = 'Please enter a valid @gmail or @yahoo email ending in .com or .net.';
+      const ALLOWED_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;
+      const EMAIL_MSG = 'Please enter a valid email address (e.g. name@example.com).';
 
       const validateContainer = (container) => {
         if (!container || !container.querySelectorAll) return true;
