@@ -7909,6 +7909,39 @@
       }, 1200);
     })();
 
+    // Prevent white-screen crashes on #/tasks by showing a clean recovery panel if #root goes empty
+    (function guardTasksWhiteScreen() {
+      const renderFallback = () => {
+        if (!/^#\/tasks/i.test(window.location.hash || '')) return;
+        const root = document.getElementById('root');
+        if (!root) return;
+        if (root.innerText && root.innerText.trim().length > 20) return;
+        if (document.getElementById('sp-tasks-recovery')) return;
+
+        const panel = document.createElement('div');
+        panel.id = 'sp-tasks-recovery';
+        panel.dataset.spInjected = '1';
+        panel.style.cssText = 'max-width:640px;margin:64px auto;padding:28px;border-radius:16px;border:1px solid #e2e8f0;background:#fff;box-shadow:0 8px 32px rgba(15,23,42,.08);font-family:Inter,system-ui,sans-serif;text-align:center;';
+        panel.innerHTML = `
+          <div style="font-size:28px;margin-bottom:8px;">🛠️</div>
+          <div style="font-size:18px;font-weight:800;color:#0f172a;margin-bottom:6px;">Tasks &amp; Maintenance</div>
+          <div style="font-size:13.5px;color:#475569;margin-bottom:18px;">This view encountered a display error. You can reload the page or return to the Dashboard safely.</div>
+          <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+            <button type="button" id="sp-tr-dash" style="padding:10px 16px;border-radius:10px;border:0;background:#0f766e;color:#fff;font-size:13.5px;font-weight:700;cursor:pointer;">Back to Dashboard</button>
+            <button type="button" id="sp-tr-reload" style="padding:10px 16px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-size:13.5px;font-weight:700;cursor:pointer;">Reload Page</button>
+          </div>
+        `;
+        panel.querySelector('#sp-tr-dash').addEventListener('click', () => {
+          window.location.hash = '#/dashboard';
+          window.location.reload();
+        });
+        panel.querySelector('#sp-tr-reload').addEventListener('click', () => window.location.reload());
+        root.appendChild(panel);
+      };
+
+      setInterval(renderFallback, 1000);
+    })();
+
     // Highlight exactly which rooms are occupied vs. available on #/rooms
     (function renderRoomOccupancyBreakdown() {
       const SB_URL = 'https://tpvnrvqjuawsmufxxzwk.supabase.co';
