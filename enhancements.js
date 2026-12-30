@@ -2028,8 +2028,19 @@
       if (isUpgradeFromPaid) {
         showToastMessage(`You can't switch between plans for free — upgrading to ${meta.name} gives you 40% off forever!`);
       }
-      const targetUrl = isUpgradeFromPaid
-        ? `${paymentLink}?prefilled_promo_code=UPGRADE40F`
+      const queryParams = [];
+      if (isUpgradeFromPaid) queryParams.push('prefilled_promo_code=UPGRADE40F');
+      try {
+        const token = getAuthToken();
+        if (token && token.split('.').length === 3) {
+          const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+          if (payload && payload.sub) {
+            queryParams.push(`client_reference_id=${encodeURIComponent(payload.sub)}`);
+          }
+        }
+      } catch {}
+      const targetUrl = queryParams.length > 0
+        ? `${paymentLink}?${queryParams.join('&')}`
         : paymentLink;
       window.location.href = targetUrl;
       return;
