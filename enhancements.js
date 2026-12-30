@@ -6873,6 +6873,49 @@
     runScan();
     injectStripeButtonsOnBaseCards();
 
+    // Visually sync the base React pricing cards (Starter / Professional / Enterprise)
+    // so the selected plan physically shows as Active Plan after Stripe checkout.
+    function syncBasePlanCards(activeKey) {
+      if (!activeKey || !STRIPE_PLANS_META[activeKey]) return;
+      const allDivs = document.querySelectorAll('div');
+      for (const grid of allDivs) {
+        if (!grid.children || grid.children.length < 3 || grid.children.length > 6) continue;
+        if (!isBasePricingGrid(grid)) continue;
+        for (const card of Array.from(grid.children)) {
+          const tier = classifyPricingCard(card);
+          if (!tier) continue;
+          const meta = STRIPE_PLANS_META[tier];
+          const isThisActive = tier === activeKey;
+
+          // Update primary React CTA button inside the card
+          const buttons = card.querySelectorAll('button');
+          for (const btn of buttons) {
+            if (btn.dataset && btn.dataset.spStripePlanBtn) continue;
+            const txt = (btn.innerText || btn.textContent || '').trim();
+            if (/^(active plan|current plan|switch to|upgrade to|choose|select|downgrade to)/i.test(txt)) {
+              btn.textContent = isThisActive ? 'Active Plan ✓' : `Switch to ${meta.name}`;
+              btn.disabled = isThisActive;
+            }
+          }
+
+          // Update "Current Plan" / "Active Plan" pill badges inside the card
+          const badges = card.querySelectorAll('span, div');
+          for (const el of badges) {
+            if (el.children && el.children.length > 0) continue;
+            const t = (el.innerText || el.textContent || '').trim();
+            if (/^(current plan|active plan)$/i.test(t) && !isThisActive) {
+              el.textContent = '';
+              el.style.display = 'none';
+            }
+          }
+
+          // Highlight active card border
+          card.style.outline = isThisActive ? '2px solid #635bff' : '';
+          card.style.outlineOffset = isThisActive ? '2px' : '';
+        }
+      }
+    }
+
     // Activate plan & show confirmation when returning from Stripe Payment Links
     (function handleStripeRedirectReturn() {
       try {
@@ -6892,10 +6935,12 @@
             aiState.lastBadgePlan = planKey;
             updateAiTriggerBadge(planKey);
             syncPremiumPlanCards(planKey);
+            syncBasePlanCards(planKey);
           };
           applyActivePlan();
           setTimeout(applyActivePlan, 600);
           setTimeout(applyActivePlan, 1500);
+          setTimeout(applyActivePlan, 3000);
           showToastMessage(`Payment succeeded! You are now on the ${meta.name} plan.`);
 
           // Also attempt to persist via backend if available & authenticated
@@ -6918,10 +6963,13 @@
           const savedPlan = localStorage.getItem('sp_active_plan');
           if (savedPlan && STRIPE_PLANS_META[savedPlan]) {
             aiState.lastBadgePlan = savedPlan;
-            setTimeout(() => {
+            const applySaved = () => {
               updateAiTriggerBadge(savedPlan);
               syncPremiumPlanCards(savedPlan);
-            }, 500);
+              syncBasePlanCards(savedPlan);
+            };
+            setTimeout(applySaved, 500);
+            setTimeout(applySaved, 1500);
           }
         }
       } catch {}
