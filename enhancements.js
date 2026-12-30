@@ -7908,6 +7908,81 @@
       }, 1200);
     })();
 
+    // Highlight exactly which rooms are occupied vs. available on #/rooms
+    (function renderRoomOccupancyBreakdown() {
+      const SB_URL = 'https://tpvnrvqjuawsmufxxzwk.supabase.co';
+      const SB_KEY = 'sb_publishable_Ar5pKq2Sc9Ov6uvNBctweQ_J48-hdmV';
+      let lastKey = '';
+
+      const load = async () => {
+        if (!/^#\/(rooms|dorms|beds)/i.test(window.location.hash || '')) {
+          const old = document.getElementById('sp-room-occupancy-panel');
+          if (old) old.remove();
+          lastKey = '';
+          return;
+        }
+        const token = getAuthToken();
+        if (!token) return;
+        try {
+          const hdrs = { apikey: SB_KEY, Authorization: `Bearer ${token}` };
+          const [roomsRes, bookingsRes] = await Promise.all([
+            fetch(`${SB_URL}/rest/v1/rooms?select=id,name,room_number,status,type`, { headers: hdrs }),
+            fetch(`${SB_URL}/rest/v1/bookings?select=id,room_id,status,check_in_date,check_out_date&status=in.(confirmed,checked_in)`, { headers: hdrs }),
+          ]);
+          const rooms = roomsRes.ok ? await roomsRes.json().catch(() => []) : [];
+          const bookings = bookingsRes.ok ? await bookingsRes.json().catch(() => []) : [];
+          if (!Array.isArray(rooms) || rooms.length === 0) return;
+
+          const activeByRoom = {};
+          for (const b of bookings) {
+            if (b.room_id) activeByRoom[b.room_id] = b;
+          }
+
+          const key = rooms.map((r) => `${r.id}:${activeByRoom[r.id] ? 'O' : 'A'}:${r.status || ''}`).join('|');
+          if (key === lastKey && document.getElementById('sp-room-occupancy-panel')) return;
+          lastKey = key;
+
+          const old = document.getElementById('sp-room-occupancy-panel');
+          if (old) old.remove();
+
+          const root = document.querySelector('#root main') || document.querySelector('#root');
+          if (!root) return;
+
+          const occupied = rooms.filter((r) => activeByRoom[r.id] || /occupied/i.test(r.status || ''));
+          const available = rooms.filter((r) => !activeByRoom[r.id] && !/occupied/i.test(r.status || ''));
+
+          const box = document.createElement('div');
+          box.id = 'sp-room-occupancy-panel';
+          box.dataset.spInjected = '1';
+          box.style.cssText = 'margin:16px 0;padding:16px;border-radius:14px;border:1px solid #e2e8f0;background:#fff;box-shadow:0 1px 3px rgba(15,23,42,.05);font-family:Inter,system-ui,sans-serif;';
+
+          const chip = (r, isOcc) => {
+            const label = r.room_number || r.name || 'Room';
+            const b = activeByRoom[r.id];
+            const dates = b && b.check_in_date ? ` (${String(b.check_in_date).slice(0, 10)} → ${String(b.check_out_date || '').slice(0, 10)})` : '';
+            const bg = isOcc ? '#fef2f2' : '#f0fdf4';
+            const border = isOcc ? '#fecaca' : '#bbf7d0';
+            const color = isOcc ? '#b91c1c' : '#166534';
+            return `<span style="display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;background:${bg};border:1px solid ${border};color:${color};font-size:12px;font-weight:700;">${isOcc ? '●' : '○'} ${label}${dates}</span>`;
+          };
+
+          box.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+              <div style="font-size:14px;font-weight:800;color:#0f172a;">Live Room Status Map</div>
+              <div style="font-size:12px;color:#64748b;font-weight:600;">${occupied.length} Occupied · ${available.length} Available</div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;">
+              ${occupied.map((r) => chip(r, true)).join('')}
+              ${available.map((r) => chip(r, false)).join('')}
+            </div>
+          `;
+          root.prepend(box);
+        } catch {}
+      };
+
+      setInterval(load, 2500);
+    })();
+
     // Record & render a working Billing History table on #/billing (plus Stripe invoice portal link)
     (function renderBillingHistoryPanel() {
       const HISTORY_KEY = 'sp_billing_history';
