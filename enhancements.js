@@ -2014,9 +2014,53 @@
     const paidPlans = getPaidPlans();
     const meta = STRIPE_PLANS_META[planKey] || STRIPE_PLANS_META.professional;
 
-    // 1. Block switching back to Starter
+    // 1. Allow downgrading back to the free Starter plan
     if (planKey === 'starter') {
-      showToastMessage('Switching back to the Starter plan is disabled. Choose a paid plan instead.');
+      if (activePlan === 'starter') {
+        showToastMessage('You are already on the Starter (Free) plan.');
+        return;
+      }
+      if (!window.confirm('Downgrade to the free Starter plan? You will lose your current paid plan features (existing data is kept).')) {
+        return;
+      }
+      try {
+        localStorage.setItem('sp_active_plan', 'starter');
+        localStorage.setItem('sp_paid_plans', JSON.stringify([]));
+      } catch {}
+      aiState.status = {
+        ...(aiState.status || { authenticated: !!getAuthToken() }),
+        planKey: 'starter',
+        planName: 'Starter',
+        statsTier: 0,
+      };
+      aiState.lastBadgePlan = 'starter';
+      updateAiTriggerBadge('starter');
+      syncPremiumPlanCards('starter');
+
+      const token = getAuthToken();
+      if (token) {
+        const SB_URL = 'https://tpvnrvqjuawsmufxxzwk.supabase.co';
+        const SB_KEY = 'sb_publishable_Ar5pKq2Sc9Ov6uvNBctweQ_J48-hdmV';
+        try {
+          const listRes = await fetch(`${SB_URL}/rest/v1/organizations?select=id`, {
+            headers: { apikey: SB_KEY, Authorization: `Bearer ${token}` },
+          });
+          const orgs = listRes.ok ? await listRes.json().catch(() => []) : [];
+          if (Array.isArray(orgs) && orgs[0]) {
+            await fetch(`${SB_URL}/rest/v1/organizations?id=eq.${encodeURIComponent(orgs[0].id)}`, {
+              method: 'PATCH',
+              headers: {
+                apikey: SB_KEY,
+                Authorization: `Bearer ${token}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({ plan_key: 'starter' }),
+            });
+          }
+        } catch {}
+      }
+      showToastMessage('Downgraded to Starter (Free) plan. Reloading…');
+      setTimeout(() => window.location.reload(), 500);
       return;
     }
 
