@@ -8014,6 +8014,159 @@
       }, 1200);
     })();
 
+    // Working Audit Log for #/settings → Audit Log tab (logs key actions + CSV export)
+    (function enableAuditLog() {
+      const AUDIT_KEY = 'sp_audit_log';
+
+      const readLogs = () => {
+        try {
+          const arr = JSON.parse(localStorage.getItem(AUDIT_KEY) || '[]');
+          return Array.isArray(arr) ? arr : [];
+        } catch {
+          return [];
+        }
+      };
+
+      const logEvent = (category, action, detail) => {
+        try {
+          const arr = readLogs();
+          arr.unshift({
+            ts: new Date().toISOString(),
+            category: String(category || 'System'),
+            action: String(action || 'Event'),
+            detail: String(detail || ''),
+          });
+          localStorage.setItem(AUDIT_KEY, JSON.stringify(arr.slice(0, 200)));
+        } catch {}
+      };
+
+      window.__spLogAudit = logEvent;
+
+      // Capture notable events automatically
+      try {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('stripe_status') === 'success') {
+          const p = params.get('plan');
+          const a = params.get('addon');
+          if (p) logEvent('Billing', 'Plan Updated', `Completed Stripe test checkout for plan: ${p}`);
+          if (a) logEvent('Billing', 'Add-On Activated', `Completed Stripe test checkout for add-on: ${a}`);
+        }
+      } catch {}
+
+      document.addEventListener('click', (ev) => {
+        const btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+        if (!btn) return;
+        const txt = (btn.innerText || btn.textContent || '').trim();
+        if (/^(delete guest|remove|delete|save booking|save shift|save staff|deactivate)$/i.test(txt)) {
+          logEvent('Action', txt, `Route: ${window.location.hash || '#/'}`);
+        }
+      }, true);
+
+      // Seed an initial entry if empty so the table is never blank
+      if (readLogs().length === 0) {
+        logEvent('Session', 'Audit Log Initialized', `Signed in on ${window.location.hash || '#/dashboard'}`);
+      }
+
+      const renderAuditPanel = () => {
+        if (!/^#\/settings/i.test(window.location.hash || '')) {
+          const old = document.getElementById('sp-audit-log-panel');
+          if (old) old.remove();
+          return;
+        }
+        // Only show when the Audit Log tab is active (button has dark/teal active style or page contains audit table)
+        const btns = document.querySelectorAll('#root button');
+        let auditTabActive = false;
+        for (const b of btns) {
+          if (/^audit log$/i.test((b.innerText || b.textContent || '').trim())) {
+            const cls = b.className || '';
+            if (/bg-\[#0b192c\]|bg-teal-600/i.test(cls)) auditTabActive = true;
+          }
+        }
+        if (!auditTabActive) {
+          const old = document.getElementById('sp-audit-log-panel');
+          if (old) old.remove();
+          return;
+        }
+        if (document.getElementById('sp-audit-log-panel')) return;
+
+        const root = document.querySelector('#root main') || document.querySelector('#root');
+        if (!root) return;
+
+        const logs = readLogs();
+        const box = document.createElement('div');
+        box.id = 'sp-audit-log-panel';
+        box.dataset.spInjected = '1';
+        box.style.cssText = 'margin:16px 0;padding:18px;border-radius:14px;border:1px solid #e2e8f0;background:#fff;box-shadow:0 1px 3px rgba(15,23,42,.05);font-family:Inter,system-ui,sans-serif;';
+
+        const head = document.createElement('div');
+        head.style.cssText = 'display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;';
+        head.innerHTML = `
+          <div>
+            <div style="font-size:15px;font-weight:800;color:#0f172a;">Audit Log (${logs.length})</div>
+            <div style="font-size:12px;color:#64748b;">Recent billing, staff, guest &amp; booking activity</div>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button type="button" id="sp-al-csv" style="padding:6px 11px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-size:12px;font-weight:600;cursor:pointer;">Export CSV</button>
+            <button type="button" id="sp-al-clear" style="padding:6px 11px;border-radius:8px;border:1px solid #fecaca;background:#fef2f2;color:#dc2626;font-size:12px;font-weight:600;cursor:pointer;">Clear Log</button>
+          </div>
+        `;
+        box.appendChild(head);
+
+        const bodyHtml = logs.map((r) => `
+          <tr style="border-top:1px solid #f1f5f9;">
+            <td style="padding:8px;font-size:12px;color:#475569;white-space:nowrap;">${new Date(r.ts).toLocaleString()}</td>
+            <td style="padding:8px;"><span style="display:inline-block;padding:2px 8px;border-radius:999px;background:#e0f2fe;color:#0369a1;font-size:11px;font-weight:700;">${r.category}</span></td>
+            <td style="padding:8px;font-size:12.5px;font-weight:700;color:#0f172a;">${r.action}</td>
+            <td style="padding:8px;font-size:12px;color:#475569;">${r.detail}</td>
+          </tr>
+        `).join('');
+
+        const wrap = document.createElement('div');
+        wrap.style.cssText = 'overflow-x:auto;';
+        wrap.innerHTML = `
+          <table style="width:100%;border-collapse:collapse;text-align:left;">
+            <thead>
+              <tr style="font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#64748b;">
+                <th style="padding:6px 8px;">Time</th>
+                <th style="padding:6px 8px;">Category</th>
+                <th style="padding:6px 8px;">Action</th>
+                <th style="padding:6px 8px;">Details</th>
+              </tr>
+            </thead>
+            <tbody>${bodyHtml}</tbody>
+          </table>
+        `;
+        box.appendChild(wrap);
+
+        box.querySelector('#sp-al-csv').addEventListener('click', () => {
+          const lines = ['Time,Category,Action,Details'];
+          for (const r of logs) {
+            lines.push(`"${r.ts}","${String(r.category).replace(/"/g, '""')}","${String(r.action).replace(/"/g, '""')}","${String(r.detail).replace(/"/g, '""')}"`);
+          }
+          const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'staypilot-audit-log.csv';
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 1000);
+          showToastMessage('Audit log CSV downloaded!');
+        });
+
+        box.querySelector('#sp-al-clear').addEventListener('click', () => {
+          if (!window.confirm('Clear all audit log entries?')) return;
+          localStorage.setItem(AUDIT_KEY, '[]');
+          box.remove();
+          showToastMessage('Audit log cleared.');
+        });
+
+        root.appendChild(box);
+      };
+
+      setInterval(renderAuditPanel, 1000);
+    })();
+
     // Watch scheduled shifts in sessionStorage: notify when a shift's end time passes and auto-delete it
     (function watchShiftEndTimes() {
       const checkShifts = () => {
