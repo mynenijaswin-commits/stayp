@@ -7326,6 +7326,21 @@
       );
     })();
 
+    // Replace confusing raw JWT expiration error messages with a clear human message
+    (function humanizeJwtErrors() {
+      const replaceJwtText = () => {
+        const nodes = document.querySelectorAll('div, span, p, li');
+        for (const el of nodes) {
+          if (el.children && el.children.length > 0) continue;
+          const t = (el.textContent || '').trim();
+          if (/invalid jwt|token has invalid claims|token is expired/i.test(t)) {
+            el.textContent = 'Your login session has expired. Please sign out and sign back in to continue.';
+          }
+        }
+      };
+      setInterval(replaceJwtText, 1000);
+    })();
+
     // Intercept React's add-on purchase buttons and send them to Stripe Test Payment Links
     document.addEventListener(
       'click',
