@@ -1849,6 +1849,13 @@
   }
 
   // ---------- Stripe Test Payment Checkout Modal (All 5 Plans) ----------
+  const STRIPE_PAYMENT_LINKS = {
+    professional: 'https://buy.stripe.com/test_14A6oH0te45ObjAbtVfAc03',
+    enterprise: 'https://buy.stripe.com/test_bJedR90te45O9bsdC3fAc04',
+    scale: 'https://buy.stripe.com/test_9B628rb7SeKsafwcxZfAc05',
+    sovereign: 'https://buy.stripe.com/test_6oU8wP4Ju6dW4Vc8hJfAc06',
+  };
+
   const STRIPE_PLANS_META = {
     starter: { name: 'Starter', monthlyUsd: 0, tagline: 'Free plan • 1 property, up to 10 rooms' },
     professional: { name: 'Professional', monthlyUsd: 19, tagline: 'Core ADR/RevPAR, 2-way OTA sync & QR passes' },
@@ -1967,6 +1974,14 @@
   }
 
   async function openStripeTestCheckout(planKey, triggerBtn) {
+    // Redirect paid plans straight to real Stripe-hosted Test Payment Links
+    // so every test payment appears immediately in the Stripe Dashboard.
+    const paymentLink = STRIPE_PAYMENT_LINKS[planKey];
+    if (paymentLink) {
+      window.location.href = paymentLink;
+      return;
+    }
+
     ensureStripeModalStyles();
     closeStripeModal();
 
