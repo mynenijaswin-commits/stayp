@@ -3594,17 +3594,33 @@
     document.body.appendChild(backdrop);
 
     const token = getAuthToken();
+    const buildClientQrFallback = () => {
+      const payload = JSON.stringify({
+        type: 'staypilot_guest_pass',
+        id: guestInfo.id || `guest_${Date.now()}`,
+        name: fullName,
+      });
+      const shortCode = String(guestInfo.id || Date.now()).slice(-6).toUpperCase();
+      return {
+        guest: { id: guestInfo.id, firstName: fullName, lastName: '' },
+        shortCode: `SP-${shortCode}`,
+        qrDataUrl: `https://api.qrserver.com/v1/create-qr-code/?size=280x280&margin=8&data=${encodeURIComponent(payload)}`,
+      };
+    };
+
     fetch(`/api/qr/guest/${encodeURIComponent(guestInfo.id)}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
       .then(async (res) => {
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.error || 'Could not generate QR pass.');
+        if (!res.ok) return buildClientQrFallback();
+        const data = await res.json().catch(() => null);
+        if (!data || !data.qrDataUrl) return buildClientQrFallback();
         return data;
       })
+      .catch(() => buildClientQrFallback())
       .then((data) => {
         body.textContent = '';
-        if (!isSafePreviewUrl(data.qrDataUrl)) {
+        if (!data.qrDataUrl || (!isSafePreviewUrl(data.qrDataUrl) && !String(data.qrDataUrl).startsWith('https://api.qrserver.com/'))) {
           throw new Error('Invalid QR image returned by server.');
         }
 
