@@ -7005,14 +7005,24 @@
         }
       }
 
-      // Replace any stale "Starter" / "Starter Plan" badge text in sidebar/header/account view
-      if (activeKey !== 'starter') {
+      // Replace any stale plan badge text in sidebar "CURRENT PLAN" box
+      if (activeKey && STRIPE_PLANS_META[activeKey]) {
         const activeName = STRIPE_PLANS_META[activeKey].name;
         const nodes = document.querySelectorAll('span, div, p, a, button, strong');
         for (const el of nodes) {
           if (el.children && el.children.length > 0) continue;
           if (el.closest && el.closest('[data-sp-injected], #sp-stripe-backdrop')) continue;
           const t = (el.innerText || el.textContent || '').trim();
+          if (/^current plan$/i.test(t) && el.parentElement) {
+            const pillCandidates = el.parentElement.querySelectorAll('span, div');
+            for (const p of pillCandidates) {
+              if (p === el || (p.children && p.children.length > 0)) continue;
+              const pt = (p.innerText || p.textContent || '').trim();
+              if (/^(starter|professional|enterprise|chain scale|global sovereign)(\s+plan)?$/i.test(pt)) {
+                p.textContent = activeName;
+              }
+            }
+          }
           if (/^starter(\s+plan)?$/i.test(t) && !el.closest('[data-sp-plan-key="starter"]')) {
             el.textContent = /plan$/i.test(t) ? `${activeName} Plan` : activeName;
           }
