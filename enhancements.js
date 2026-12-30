@@ -4008,7 +4008,7 @@
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
       const result = jsQR(imgData.data, imgData.width, imgData.height, {
-        inversionAttempts: 'dontInvert',
+        inversionAttempts: 'attemptBoth',
       });
       if (result && result.data) return String(result.data);
     }
@@ -4493,7 +4493,7 @@
       scanTimer = setTimeout(async () => {
         if (closed || !stream) return;
         if (!busyVerifying && video.readyState >= 2 && video.videoWidth > 0) {
-          const maxW = 640;
+          const maxW = 1280;
           const scale = Math.min(1, maxW / video.videoWidth);
           offscreen.width = Math.max(1, Math.round(video.videoWidth * scale));
           offscreen.height = Math.max(1, Math.round(video.videoHeight * scale));
