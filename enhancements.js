@@ -7311,8 +7311,8 @@
         const btn = ev.target.closest('button');
         if (!btn || btn.disabled) return;
         const label = (btn.innerText || btn.textContent || '').trim();
-        if (!/^(add|enable|activate|buy|subscribe|get)\b/i.test(label)) return;
-        if (/^(active|remove|disable|cancel|added)/i.test(label)) return;
+        if (/^(cancel|remove|disable|active|added)/i.test(label)) return;
+        if (!/(activate|add|enable|buy|subscribe|get|unlock)/i.test(label)) return;
         const card = btn.closest('div[class*="border"], div[class*="rounded"], article, section');
         if (!card) return;
         const cardText = (card.innerText || card.textContent || '').toLowerCase();
