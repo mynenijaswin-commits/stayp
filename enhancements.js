@@ -2124,8 +2124,65 @@
               cvc: backdrop.querySelector('#sp-stripe-cvc')?.value || '',
             }),
           });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) {
+          let data = await res.json().catch(() => null);
+
+          // If hosted statically (e.g. GitHub Pages) with no Express /api/stripe backend,
+          // simulate Stripe test-card processing client-side so every plan works seamlessly.
+          if (!data || res.status === 404 || res.status === 405) {
+            const rawCard = (cardInput ? cardInput.value : '').replace(/\D+/g, '');
+            const expVal = (expInput ? expInput.value : '').trim();
+            const cvcVal = (backdrop.querySelector('#sp-stripe-cvc')?.value || '').replace(/\D+/g, '');
+            if (!isFree) {
+              if (rawCard.length < 12) {
+                errBox.textContent = 'Enter a valid test card number (e.g. 4242 4242 4242 4242).';
+                errBox.hidden = false;
+                submitBtn.disabled = false;
+                submitBtn.textContent = `Pay $${total.toLocaleString()} (Test Mode)`;
+                return;
+              }
+              if (!/^\d{2}\s*\/\s*\d{2,4}$/.test(expVal)) {
+                errBox.textContent = 'Enter an expiration date in MM/YY format.';
+                errBox.hidden = false;
+                submitBtn.disabled = false;
+                submitBtn.textContent = `Pay $${total.toLocaleString()} (Test Mode)`;
+                return;
+              }
+              if (cvcVal.length < 3) {
+                errBox.textContent = 'Enter a 3- or 4-digit CVC code.';
+                errBox.hidden = false;
+                submitBtn.disabled = false;
+                submitBtn.textContent = `Pay $${total.toLocaleString()} (Test Mode)`;
+                return;
+              }
+              const declinedMap = {
+                '4000000000000002': 'Your test card was declined.',
+                '4000000000009995': 'Your test card has insufficient funds.',
+                '4000000000000069': 'Your test card has expired.',
+              };
+              if (declinedMap[rawCard]) {
+                errBox.textContent = declinedMap[rawCard];
+                errBox.hidden = false;
+                submitBtn.disabled = false;
+                submitBtn.textContent = `Pay $${total.toLocaleString()} (Test Mode)`;
+                return;
+              }
+            }
+            const last4 = isFree ? null : rawCard.slice(-4);
+            data = {
+              ok: true,
+              mode: 'simulated_test',
+              paymentIntentId: `pi_test_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+              planKey,
+              planName: meta.name,
+              statsTier: { starter: 0, professional: 1, enterprise: 2, scale: 3, sovereign: 4 }[planKey] ?? 0,
+              billingCycle,
+              amountUsd: total,
+              cardLast4: last4,
+              message: isFree
+                ? `Activated ${meta.name} plan (free — no charge).`
+                : `Test payment of $${total.toLocaleString()} succeeded (${meta.name} • **** ${last4}). No real charge was made.`,
+            };
+          } else if (!res.ok) {
             errBox.textContent = data.error || 'Test payment failed.';
             errBox.hidden = false;
             submitBtn.disabled = false;
@@ -6800,6 +6857,37 @@
     }
     runScan();
     injectStripeButtonsOnBaseCards();
+    // Intercept React's native "Switch to Professional / Enterprise / Starter" buttons
+    // so clicking any plan opens the Stripe Test Checkout modal first.
+    document.addEventListener(
+      'click',
+      (ev) => {
+        if (!ev.target || typeof ev.target.closest !== 'function') return;
+        if (ev.target.closest('#sp-stripe-backdrop')) return;
+        const btn = ev.target.closest('button, a');
+        if (!btn || btn.disabled) return;
+        const label = (btn.innerText || btn.textContent || '').trim();
+        let targetPlan = null;
+        if (/^(switch to|upgrade to|choose|select)\s+(starter|free)\b/i.test(label)) {
+          targetPlan = 'starter';
+        } else if (/^(switch to|upgrade to|choose|select)\s+professional\b/i.test(label)) {
+          targetPlan = 'professional';
+        } else if (/^(switch to|upgrade to|choose|select)\s+enterprise\b/i.test(label)) {
+          targetPlan = 'enterprise';
+        } else if (/^(switch to|upgrade to|choose|select)\s+chain scale\b/i.test(label)) {
+          targetPlan = 'scale';
+        } else if (/^(switch to|upgrade to|choose|select)\s+global sovereign\b/i.test(label)) {
+          targetPlan = 'sovereign';
+        }
+        if (targetPlan) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+          openStripeTestCheckout(targetPlan, btn);
+        }
+      },
+      true
+    );
     showPendingToast();
     window.addEventListener(
       'scroll',
