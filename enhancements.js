@@ -7909,6 +7909,46 @@
       }, 1200);
     })();
 
+    // Watch scheduled shifts in sessionStorage: notify when a shift's end time passes and auto-delete it
+    (function watchShiftEndTimes() {
+      const checkShifts = () => {
+        const now = Date.now();
+        try {
+          for (let i = 0; i < sessionStorage.length; i++) {
+            const key = sessionStorage.key(i);
+            if (!key || !key.startsWith('sp_sched_')) continue;
+            let list = [];
+            try { list = JSON.parse(sessionStorage.getItem(key) || '[]'); } catch { continue; }
+            if (!Array.isArray(list) || list.length === 0) continue;
+
+            const remaining = [];
+            let changed = false;
+            for (const sch of list) {
+              const dateStr = String(sch.shiftDate || '').slice(0, 10);
+              const endStr = String(sch.endTime || '').trim();
+              if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr) && /^\d{2}:\d{2}/.test(endStr)) {
+                const endTs = new Date(`${dateStr}T${endStr.slice(0, 5)}:00`).getTime();
+                if (!Number.isNaN(endTs) && now >= endTs) {
+                  changed = true;
+                  const msg = `Shift ended (${dateStr} ${endStr}) — automatically removed.`;
+                  showToastMessage(msg);
+                  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+                    try { new Notification('StayPilot · Shift Ended', { body: msg }); } catch {}
+                  }
+                  continue;
+                }
+              }
+              remaining.push(sch);
+            }
+            if (changed) {
+              sessionStorage.setItem(key, JSON.stringify(remaining));
+            }
+          }
+        } catch {}
+      };
+      setInterval(checkShifts, 15000);
+    })();
+
     // Prevent white-screen crashes on #/tasks by showing a clean recovery panel if #root goes empty
     (function guardTasksWhiteScreen() {
       const renderFallback = () => {
