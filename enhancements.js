@@ -2020,7 +2020,11 @@
         showToastMessage(`You are already on the ${meta.name} plan.`);
         return;
       }
-      const isUpgradeFromPaid = activePlan && activePlan !== 'starter';
+      const PLAN_RANK = { starter: 0, professional: 1, enterprise: 2, scale: 3, sovereign: 4 };
+      const isUpgradeFromPaid =
+        activePlan &&
+        activePlan !== 'starter' &&
+        (PLAN_RANK[planKey] ?? 0) > (PLAN_RANK[activePlan] ?? 0);
       const targetUrl = isUpgradeFromPaid
         ? `${paymentLink}?prefilled_promo_code=UPGRADE40F`
         : paymentLink;
