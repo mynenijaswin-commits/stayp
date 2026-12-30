@@ -7383,11 +7383,10 @@
       };
 
       const injectDeleteButtons = () => {
-        if (!/#\/guests/i.test(window.location.hash || '')) return;
         const buttons = document.querySelectorAll('button');
         for (const btn of buttons) {
           const txt = (btn.innerText || btn.textContent || '').trim();
-          if (!/qr pass|view qr|show qr|view profile|edit guest|edit profile|new booking|close/i.test(txt)) continue;
+          if (!/qr check-in pass|qr pass|view qr|show qr/i.test(txt)) continue;
           const card = btn.closest('[role="dialog"], div[class*="rounded"], article, li') || btn.parentElement;
           if (!card || card.querySelector('[data-sp-delete-guest]')) continue;
 
@@ -7396,7 +7395,7 @@
           delBtn.dataset.spInjected = '1';
           delBtn.dataset.spDeleteGuest = '1';
           delBtn.textContent = 'Delete Guest';
-          delBtn.style.cssText = 'margin-left:6px;padding:6px 10px;border-radius:8px;border:1px solid #fecaca;background:#fef2f2;color:#dc2626;font-size:12px;font-weight:600;cursor:pointer;';
+          delBtn.style.cssText = 'margin-left:8px;padding:8px 14px;border-radius:8px;border:1px solid #fecaca;background:#fef2f2;color:#dc2626;font-size:13px;font-weight:600;cursor:pointer;vertical-align:middle;';
           delBtn.addEventListener('click', (ev) => {
             ev.preventDefault();
             ev.stopPropagation();
