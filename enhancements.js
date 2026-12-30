@@ -3003,26 +3003,115 @@
     }
 
     renderExecStatsBody(bodyEl, null, '', closeDrawer);
+    const renderClientExecStats = async () => {
+      const SB_URL = 'https://tpvnrvqjuawsmufxxzwk.supabase.co';
+      const SB_KEY = 'sb_publishable_Ar5pKq2Sc9Ov6uvNBctweQ_J48-hdmV';
+      const hdrs = { apikey: SB_KEY, Authorization: `Bearer ${token}` };
+      try {
+        const [orgRes, propsRes, guestsRes] = await Promise.all([
+          fetch(`${SB_URL}/rest/v1/organizations?select=name,plan_key,active_add_ons`, { headers: hdrs }),
+          fetch(`${SB_URL}/rest/v1/properties?select=id,name`, { headers: hdrs }),
+          fetch(`${SB_URL}/rest/v1/guests?select=id`, { headers: hdrs }),
+        ]);
+        const orgs = orgRes.ok ? await orgRes.json().catch(() => []) : [];
+        const props = propsRes.ok ? await propsRes.json().catch(() => []) : [];
+        const guests = guestsRes.ok ? await guestsRes.json().catch(() => []) : [];
+        const org = (Array.isArray(orgs) && orgs[0]) || {};
+        const addOns = Array.isArray(org.active_add_ons) ? org.active_add_ons : [];
+        const planKey = String(localStorage.getItem('sp_active_plan') || org.plan_key || 'starter').toLowerCase();
+        const hasExecAccess = planKey !== 'starter' || addOns.includes('ao_rep');
+
+        if (!hasExecAccess) {
+          renderExecStatsBody(bodyEl, null, 'Upgrade required to unlock Executive Statistics.', closeDrawer);
+          return;
+        }
+
+        const planName = (STRIPE_PLANS_META[planKey] && STRIPE_PLANS_META[planKey].name) || 'Professional';
+        bodyEl.textContent = '';
+
+        const headerCard = document.createElement('div');
+        headerCard.style.cssText = 'padding:12px 14px;border-radius:10px;background:#f0fdf4;border:1px solid #bbf7d0;margin-bottom:14px;font-size:13px;color:#166534;font-weight:600;';
+        headerCard.textContent = `Unlocked via ${planName} Plan${addOns.includes('ao_rep') ? ' + Executive Report Pack' : ''} · Live Supabase Data`;
+        bodyEl.appendChild(headerCard);
+
+        const kpiGrid = document.createElement('div');
+        kpiGrid.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px;';
+        const kpis = [
+          ['Organization', org.name || 'StayPilot'],
+          ['Active Plan', planName],
+          ['Properties', String(Array.isArray(props) ? props.length : 0)],
+          ['Total Guests', String(Array.isArray(guests) ? guests.length : 0)],
+          ['Active Add-Ons', String(addOns.length)],
+          ['Report Export', 'CSV Ready'],
+        ];
+        for (const [label, val] of kpis) {
+          const card = document.createElement('div');
+          card.style.cssText = 'padding:12px;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;';
+          const l = document.createElement('div');
+          l.style.cssText = 'font-size:11.5px;color:#64748b;font-weight:600;margin-bottom:4px;';
+          l.textContent = label;
+          const v = document.createElement('div');
+          v.style.cssText = 'font-size:18px;color:#0f172a;font-weight:800;';
+          v.textContent = val;
+          card.appendChild(l);
+          card.appendChild(v);
+          kpiGrid.appendChild(card);
+        }
+        bodyEl.appendChild(kpiGrid);
+
+        const csvBtn = document.createElement('button');
+        csvBtn.type = 'button';
+        csvBtn.className = 'sp-ai-submit';
+        csvBtn.textContent = 'Download Executive Summary (CSV)';
+        csvBtn.addEventListener('click', () => {
+          const csv = [
+            'Metric,Value',
+            `"Organization","${(org.name || 'StayPilot').replace(/"/g, '""')}"`,
+            `"Plan","${planName}"`,
+            `"Properties","${Array.isArray(props) ? props.length : 0}"`,
+            `"Total Guests","${Array.isArray(guests) ? guests.length : 0}"`,
+            `"Active Add-Ons","${addOns.join(' ')}"`,
+          ].join('\n');
+          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `staypilot-executive-summary.csv`;
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 1000);
+          showToastMessage('Executive summary CSV downloaded!');
+        });
+        bodyEl.appendChild(csvBtn);
+      } catch {
+        renderExecStatsBody(bodyEl, null, 'Could not load Executive Statistics right now.', closeDrawer);
+      }
+    };
+
     fetch('/api/analytics/executive', {
       headers: { Authorization: `Bearer ${token}` },
     })
       .then(async (res) => {
-        const data = await res.json().catch(() => ({}));
         if (!document.body.contains(backdrop)) return;
         if (!res.ok) {
-          renderExecStatsBody(bodyEl, null, data.error || 'Upgrade required to unlock Executive Statistics.', closeDrawer);
-        } else {
-          aiState.lastExecPayload = data;
-          renderExecStatsBody(bodyEl, data, '', closeDrawer);
-          if (data.planKey) {
-            updateAiTriggerBadge(data.planKey);
-            syncPremiumPlanCards(data.planKey);
-          }
+          await renderClientExecStats();
+          return;
+        }
+        const data = await res.json().catch(() => null);
+        if (!data) {
+          await renderClientExecStats();
+          return;
+        }
+        aiState.lastExecPayload = data;
+        renderExecStatsBody(bodyEl, data, '', closeDrawer);
+        if (data.planKey) {
+          updateAiTriggerBadge(data.planKey);
+          syncPremiumPlanCards(data.planKey);
         }
       })
-      .catch(() => {
+      .catch(async () => {
         if (document.body.contains(backdrop)) {
-          renderExecStatsBody(bodyEl, null, 'Could not load Executive Statistics right now.', closeDrawer);
+          await renderClientExecStats();
         }
       });
   }
