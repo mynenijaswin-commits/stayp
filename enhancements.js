@@ -7687,8 +7687,10 @@
           const btn = ev.target.closest('button');
           if (!btn || btn.disabled) return;
           const label = (btn.innerText || btn.textContent || '').trim();
-          const isGuestSubmit =
-            btn.type === 'submit' || /^(create|save|add|update)\s+guest/i.test(label);
+          const aria = (btn.getAttribute('aria-label') || '').toLowerCase();
+          // Never block Cancel / Close / × icon buttons (buttons with no text default to type="submit" in HTML)
+          if (!label || /^(cancel|close|×|x|dismiss|back)$/i.test(label) || /close|cancel|dismiss/.test(aria)) return;
+          const isGuestSubmit = /^(create|save|add|update)\s+(guest|staff)/i.test(label);
           if (!isGuestSubmit) return;
           const container = btn.closest('form, [role="dialog"]') || document;
           if (!validateContainer(container)) {
@@ -8558,14 +8560,26 @@
       const injectStaffActions = () => {
         if (!/^#\/staff/i.test(window.location.hash || '')) return;
         if (!isOwnerView()) return;
-        // Skip Shift Schedules table rows
+        // Only run on the "Team Directory" tab (never on Roles & Permissions or Shift Schedules)
+        let teamTabActive = false;
+        const tabBtns = document.querySelectorAll('#root button');
+        for (const b of tabBtns) {
+          if (/^team directory$/i.test((b.innerText || b.textContent || '').trim())) {
+            if (/bg-\[#0b192c\]|bg-teal-600/i.test(b.className || '')) teamTabActive = true;
+          }
+        }
+        if (!teamTabActive) {
+          document.querySelectorAll('[data-sp-staff-actions]').forEach((el) => el.remove());
+          return;
+        }
         const cards = document.querySelectorAll('#root div[class*="rounded-xl"], #root div[class*="rounded-2xl"]');
         for (const card of cards) {
           if (card.querySelector('[data-sp-staff-actions]')) continue;
-          if (card.closest('table, [data-sp-injected]')) continue;
+          // Never inject inside modals, tables, or already-injected containers
+          if (card.closest('table, [role="dialog"], .fixed, [data-sp-injected]')) continue;
           const txt = (card.innerText || card.textContent || '');
-          if (txt.length > 500 || txt.length < 15) continue;
-          if (!/(receptionist|manager|housekeeping|maintenance|accountant|admin|front desk|shift)/i.test(txt)) continue;
+          // Only match real Team Directory staff cards (they always include "Login account:")
+          if (!/login account:/i.test(txt)) continue;
           if (card.querySelectorAll('div[class*="rounded-xl"], div[class*="rounded-2xl"]').length > 0) continue;
 
           const bar = document.createElement('div');
