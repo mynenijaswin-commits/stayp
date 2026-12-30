@@ -501,6 +501,221 @@ app.get('/api/ai/status', async (req, res) => {
   }
 });
 
+// ---------- Stripe Test Payment System (All 5 StayPilot Plans) ----------
+// Supports real Stripe Checkout (test mode) when STRIPE_SECRET_KEY is set,
+// and falls back cleanly to a built-in simulated Stripe test-card checkout.
+const STRIPE_SECRET_KEY = String(process.env.STRIPE_SECRET_KEY || '').trim();
+const STRIPE_PUBLISHABLE_KEY = String(process.env.STRIPE_PUBLISHABLE_KEY || '').trim();
+const STRIPE_TEST_CARDS = {
+  '4242424242424242': { status: 'succeeded', brand: 'Visa', last4: '4242', label: 'Success (Visa)' },
+  '4000002500003155': { status: 'succeeded', brand: 'Visa', last4: '3155', label: 'Success (3DS / Visa)' },
+  '5555555555554444': { status: 'succeeded', brand: 'Mastercard', last4: '4444', label: 'Success (Mastercard)' },
+  '4000000000000002': { status: 'declined', brand: 'Visa', last4: '0002', declineCode: 'generic_decline', label: 'Card Declined' },
+  '4000000000009995': { status: 'declined', brand: 'Visa', last4: '9995', declineCode: 'insufficient_funds', label: 'Insufficient Funds' },
+  '4000000000000069': { status: 'declined', brand: 'Visa', last4: '0069', declineCode: 'expired_card', label: 'Expired Card' },
+};
+
+app.use('/api/stripe', enforceSameOrigin, planRateLimiter, express.json({ limit: '16kb' }));
+
+app.get('/api/stripe/config', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const liveStripeConfigured = /^sk_(test|live)_/.test(STRIPE_SECRET_KEY);
+  return res.json({
+    mode: liveStripeConfigured ? (STRIPE_SECRET_KEY.startsWith('sk_live_') ? 'live' : 'stripe_test') : 'simulated_test',
+    publishableKey: STRIPE_PUBLISHABLE_KEY || null,
+    plans: Object.entries(PLAN_LIMITS).map(([key, plan]) => ({
+      key,
+      name: plan.name,
+      priceUsd: plan.priceUsd,
+      statsTier: plan.statsTier,
+      multiProperty: plan.multiProperty,
+    })),
+    testCards: [
+      { number: '4242 4242 4242 4242', result: 'Succeeds (Visa)' },
+      { number: '5555 5555 5555 4444', result: 'Succeeds (Mastercard)' },
+      { number: '4000 0000 0000 0002', result: 'Declined (generic)' },
+      { number: '4000 0000 0000 9995', result: 'Declined (insufficient funds)' },
+    ],
+  });
+});
+
+app.post('/api/stripe/create-checkout-session', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const planKey = String(req.body?.planKey || '').trim().toLowerCase();
+    const billingCycle = String(req.body?.billingCycle || 'monthly').trim().toLowerCase() === 'annual' ? 'annual' : 'monthly';
+    if (!Object.prototype.hasOwnProperty.call(PLAN_LIMITS, planKey)) {
+      return res.status(400).json({ error: 'Invalid plan selected.' });
+    }
+    const plan = PLAN_LIMITS[planKey];
+    const monthlyUsd = plan.priceUsd;
+    const unitAmountUsd = billingCycle === 'annual' ? Math.round(monthlyUsd * 0.8) : monthlyUsd;
+
+    // Free Starter plan activates immediately without payment
+    if (monthlyUsd <= 0) {
+      return res.json({
+        mode: 'free',
+        planKey,
+        planName: plan.name,
+        billingCycle,
+        amountUsd: 0,
+        sessionId: `cs_test_free_${Date.now()}`,
+        message: 'Starter plan is free — no card required.',
+      });
+    }
+
+    // If a real Stripe secret key is configured, create a genuine Stripe Checkout Session via REST API
+    if (/^sk_(test|live)_/.test(STRIPE_SECRET_KEY)) {
+      const origin = `${req.protocol}://${req.get('host')}`;
+      const params = new URLSearchParams({
+        mode: 'subscription',
+        'payment_method_types[0]': 'card',
+        'line_items[0][price_data][currency]': 'usd',
+        'line_items[0][price_data][unit_amount]': String(unitAmountUsd * 100),
+        'line_items[0][price_data][recurring][interval]': billingCycle === 'annual' ? 'year' : 'month',
+        'line_items[0][price_data][product_data][name]': `StayPilot ${plan.name} Plan`,
+        'line_items[0][price_data][product_data][description]': `Monthly equivalent $${unitAmountUsd}/mo (${billingCycle} billing)`,
+        'line_items[0][quantity]': '1',
+        success_url: `${origin}/?stripe_status=success&plan=${encodeURIComponent(planKey)}&session_id={CHECKOUT_SESSION_ID}#/billing`,
+        cancel_url: `${origin}/?stripe_status=cancelled&plan=${encodeURIComponent(planKey)}#/billing`,
+        'metadata[planKey]': planKey,
+        'metadata[billingCycle]': billingCycle,
+      });
+
+      const stripeRes = await fetch('https://api.stripe.com/v1/checkout/sessions', {
+        method: 'POST',
+        signal: AbortSignal.timeout(12000),
+        headers: {
+          Authorization: `Bearer ${STRIPE_SECRET_KEY}`,
+          'Content-Type': 'application/x-www-form-urlencoded',
+        },
+        body: params.toString(),
+      });
+      const stripeData = await stripeRes.json().catch(() => ({}));
+      if (!stripeRes.ok) {
+        return res.status(stripeRes.status).json({
+          error: stripeData?.error?.message || 'Stripe Checkout session creation failed.',
+          code: 'STRIPE_SESSION_FAILED',
+        });
+      }
+      return res.json({
+        mode: 'stripe_redirect',
+        sessionId: stripeData.id,
+        url: stripeData.url,
+        planKey,
+        planName: plan.name,
+        billingCycle,
+        amountUsd: unitAmountUsd,
+      });
+    }
+
+    // Built-in simulated Stripe Test Checkout session (works immediately with no API key)
+    return res.json({
+      mode: 'simulated_test',
+      sessionId: `cs_test_sim_${planKey}_${Date.now()}`,
+      planKey,
+      planName: plan.name,
+      billingCycle,
+      amountUsd: billingCycle === 'annual' ? unitAmountUsd * 12 : unitAmountUsd,
+      monthlyEquivalentUsd: unitAmountUsd,
+      currency: 'usd',
+    });
+  } catch (err) {
+    return res.status(safeHttpStatus(err.status, 500)).json({
+      error: err.message || 'Could not start Stripe test checkout.',
+      code: 'STRIPE_CHECKOUT_ERROR',
+    });
+  }
+});
+
+app.post('/api/stripe/confirm-test-payment', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const planKey = String(req.body?.planKey || '').trim().toLowerCase();
+    const billingCycle = String(req.body?.billingCycle || 'monthly').trim().toLowerCase() === 'annual' ? 'annual' : 'monthly';
+    const rawCard = String(req.body?.cardNumber || '').replace(/\D+/g, '');
+    const email = String(req.body?.email || '').trim();
+    const cardName = String(req.body?.cardName || '').trim();
+    const exp = String(req.body?.exp || '').trim();
+    const cvc = String(req.body?.cvc || '').replace(/\D+/g, '');
+
+    if (!Object.prototype.hasOwnProperty.call(PLAN_LIMITS, planKey)) {
+      return res.status(400).json({ error: 'Invalid plan selected.' });
+    }
+    const plan = PLAN_LIMITS[planKey];
+
+    if (plan.priceUsd > 0) {
+      if (rawCard.length < 12) {
+        return res.status(400).json({ error: 'Enter a valid test card number (e.g. 4242 4242 4242 4242).', code: 'INVALID_CARD' });
+      }
+      if (!/^\d{2}\s*\/\s*\d{2,4}$/.test(exp)) {
+        return res.status(400).json({ error: 'Enter an expiration date in MM/YY format.', code: 'INVALID_EXP' });
+      }
+      if (cvc.length < 3) {
+        return res.status(400).json({ error: 'Enter a 3- or 4-digit CVC code.', code: 'INVALID_CVC' });
+      }
+
+      const known = STRIPE_TEST_CARDS[rawCard];
+      if (known && known.status === 'declined') {
+        const declineMessages = {
+          generic_decline: 'Your test card was declined.',
+          insufficient_funds: 'Your test card has insufficient funds.',
+          expired_card: 'Your test card has expired.',
+        };
+        return res.status(402).json({
+          error: declineMessages[known.declineCode] || 'Your test card was declined.',
+          code: known.declineCode || 'CARD_DECLINED',
+        });
+      }
+    }
+
+    // Attempt to persist the plan change to Supabase if the caller has an authenticated session
+    let persisted = false;
+    try {
+      const ctx = await resolveCallerContext(req);
+      if (ctx && !ctx.orgId.startsWith('user:') && ctx.isOwner) {
+        await supabasePatch(
+          `/rest/v1/organizations?id=eq.${encodeURIComponent(ctx.orgId)}`,
+          ctx.token,
+          { plan_key: planKey }
+        );
+        persisted = true;
+      }
+    } catch {
+      // Allow test-mode checkout preview even without an owner Supabase session
+    }
+
+    const monthlyEquivalent = billingCycle === 'annual' ? Math.round(plan.priceUsd * 0.8) : plan.priceUsd;
+    const chargedUsd = billingCycle === 'annual' ? monthlyEquivalent * 12 : monthlyEquivalent;
+    const last4 = plan.priceUsd > 0 ? rawCard.slice(-4) : null;
+    const paymentIntentId = `pi_test_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+    return res.json({
+      ok: true,
+      mode: 'simulated_test',
+      paymentIntentId,
+      planKey,
+      planName: plan.name,
+      statsTier: plan.statsTier,
+      billingCycle,
+      amountUsd: chargedUsd,
+      monthlyEquivalentUsd: monthlyEquivalent,
+      cardLast4: last4,
+      cardholderName: cardName || null,
+      receiptEmail: email || null,
+      persisted,
+      message: plan.priceUsd > 0
+        ? `Test payment of $${chargedUsd.toLocaleString()} succeeded (${plan.name} • **** ${last4}). No real charge was made.`
+        : `Activated ${plan.name} plan (free — no charge).`,
+    });
+  } catch (err) {
+    return res.status(safeHttpStatus(err.status, 500)).json({
+      error: err.message || 'Could not process test payment.',
+      code: err.code || 'PAYMENT_FAILED',
+    });
+  }
+});
+
 // ---------- Plans API (Includes Chain Scale $599/mo & Global Sovereign $1,999/mo) ----------
 app.use('/api/plans', enforceSameOrigin, planRateLimiter, express.json({ limit: '16kb' }));
 
