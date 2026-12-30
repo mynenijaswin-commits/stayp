@@ -7533,6 +7533,14 @@
         return null;
       };
 
+      const isEmailInput = (el) => {
+        if (!el || el.tagName !== 'INPUT') return false;
+        const type = (el.getAttribute('type') || '').toLowerCase();
+        return type === 'email' || /\bemail\b/.test(getInputContext(el));
+      };
+      const ALLOWED_EMAIL_RE = /^[a-z0-9._%+-]+@(gmail|yahoo)\.(com|net)$/i;
+      const EMAIL_MSG = 'Please enter a valid @gmail or @yahoo email ending in .com or .net.';
+
       const validateContainer = (container) => {
         if (!container || !container.querySelectorAll) return true;
         const inputs = container.querySelectorAll('input');
@@ -7569,6 +7577,17 @@
               return false;
             }
           }
+          if (isEmailInput(el)) {
+            const emailVal = String(el.value || '').trim();
+            if (emailVal && !ALLOWED_EMAIL_RE.test(emailVal)) {
+              el.setCustomValidity(EMAIL_MSG);
+              el.style.borderColor = '#dc2626';
+              el.focus();
+              if (typeof el.reportValidity === 'function') el.reportValidity();
+              showToastMessage(EMAIL_MSG);
+              return false;
+            }
+          }
         }
         return true;
       };
@@ -7599,6 +7618,16 @@
               el.style.borderColor = '#16a34a';
             } else {
               el.setCustomValidity(PHONE_MSG);
+              el.style.borderColor = '#dc2626';
+            }
+          }
+          if (isEmailInput(el)) {
+            const emailVal = String(el.value || '').trim();
+            if (!emailVal || ALLOWED_EMAIL_RE.test(emailVal)) {
+              el.setCustomValidity('');
+              el.style.borderColor = emailVal ? '#16a34a' : '';
+            } else {
+              el.setCustomValidity(EMAIL_MSG);
               el.style.borderColor = '#dc2626';
             }
           }
@@ -8527,7 +8556,22 @@
           return;
         }
         const root = document.querySelector('#root main') || document.querySelector('#root');
-        if (!root || document.getElementById('sp-billing-history-panel')) return;
+        if (!root) return;
+
+        // Hide React's duplicate empty "Billing History" card so only one Billing History table appears
+        const allDivs = document.querySelectorAll('#root div');
+        for (const d of allDivs) {
+          if (d.closest('[data-sp-injected]')) continue;
+          if (d.children && d.children.length > 0) continue;
+          if (/^billing history$/i.test((d.textContent || '').trim())) {
+            const card = d.closest('div[class*="rounded-xl"], div[class*="rounded-2xl"], div[class*="border"]');
+            if (card && !card.closest('[data-sp-injected]')) {
+              card.style.display = 'none';
+            }
+          }
+        }
+
+        if (document.getElementById('sp-billing-history-panel')) return;
 
         const history = readHistory();
         const activePlan = String(localStorage.getItem('sp_active_plan') || '').toLowerCase();
