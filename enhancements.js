@@ -1856,6 +1856,32 @@
     sovereign: 'https://buy.stripe.com/test_6oU8wP4Ju6dW4Vc8hJfAc06',
   };
 
+  function getPaidPlans() {
+    try {
+      const raw = JSON.parse(localStorage.getItem('sp_paid_plans') || '[]');
+      return Array.isArray(raw) ? raw.filter((k) => k && k !== 'starter') : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function recordPaidPlan(planKey) {
+    if (!planKey || planKey === 'starter') return;
+    try {
+      const set = new Set(getPaidPlans());
+      set.add(planKey);
+      localStorage.setItem('sp_paid_plans', JSON.stringify(Array.from(set)));
+    } catch {}
+  }
+
+  function getActiveSavedPlan() {
+    try {
+      const saved = localStorage.getItem('sp_active_plan');
+      if (saved && STRIPE_PLANS_META[saved]) return saved;
+    } catch {}
+    return aiState.lastBadgePlan || 'starter';
+  }
+
   const STRIPE_PLANS_META = {
     starter: { name: 'Starter', monthlyUsd: 0, tagline: 'Free plan • 1 property, up to 10 rooms' },
     professional: { name: 'Professional', monthlyUsd: 19, tagline: 'Core ADR/RevPAR, 2-way OTA sync & QR passes' },
@@ -1974,10 +2000,37 @@
   }
 
   async function openStripeTestCheckout(planKey, triggerBtn) {
-    // Redirect paid plans straight to real Stripe-hosted Test Payment Links
+    const activePlan = getActiveSavedPlan();
+    const paidPlans = getPaidPlans();
+    const meta = STRIPE_PLANS_META[planKey] || STRIPE_PLANS_META.professional;
+
+    // 1. Block switching back to Starter
+    if (planKey === 'starter') {
+      showToastMessage('Switching back to the Starter plan is disabled. Choose a paid plan instead.');
+      return;
+    }
+
+    // 2. If user already paid for this plan, switch back immediately (no re-charge)
+    if (paidPlans.includes(planKey)) {
+      try { localStorage.setItem('sp_active_plan', planKey); } catch {}
+      aiState.status = {
+        ...(aiState.status || { authenticated: !!getAuthToken() }),
+        planKey,
+        planName: meta.name,
+        statsTier: { starter: 0, professional: 1, enterprise: 2, scale: 3, sovereign: 4 }[planKey] ?? 0,
+      };
+      aiState.lastBadgePlan = planKey;
+      updateAiTriggerBadge(planKey);
+      syncPremiumPlanCards(planKey);
+      if (triggerBtn) triggerBtn.textContent = 'Active Plan ✓';
+      showToastMessage(`Switched back to your purchased ${meta.name} plan — reload the page to see your updated plan.`);
+      return;
+    }
+
+    // 3. Otherwise, redirect paid plans straight to real Stripe-hosted Test Payment Links
     // so every test payment appears immediately in the Stripe Dashboard.
     const paymentLink = STRIPE_PAYMENT_LINKS[planKey];
-    if (paymentLink) {
+    if (paymentLink && planKey !== activePlan) {
       window.location.href = paymentLink;
       return;
     }
@@ -1985,7 +2038,6 @@
     ensureStripeModalStyles();
     closeStripeModal();
 
-    const meta = STRIPE_PLANS_META[planKey] || STRIPE_PLANS_META.professional;
     const isFree = meta.monthlyUsd <= 0;
     let billingCycle = 'monthly';
 
@@ -6924,6 +6976,7 @@
         const planKey = String(params.get('plan') || '').toLowerCase();
         if (status === 'success' && STRIPE_PLANS_META[planKey]) {
           const meta = STRIPE_PLANS_META[planKey];
+          recordPaidPlan(planKey);
           try { localStorage.setItem('sp_active_plan', planKey); } catch {}
           const applyActivePlan = () => {
             aiState.status = {
