@@ -7326,6 +7326,89 @@
       );
     })();
 
+    // Add Delete button on every guest card on #/guests (deletes directly from Supabase)
+    (function enableGuestDeletion() {
+      const SB_URL = 'https://tpvnrvqjuawsmufxxzwk.supabase.co';
+      const SB_KEY = 'sb_publishable_Ar5pKq2Sc9Ov6uvNBctweQ_J48-hdmV';
+
+      const deleteGuestFromSupabase = async (cardText, cardEl) => {
+        const token = getAuthToken();
+        if (!token) {
+          showToastMessage('Please sign in first to delete guests.');
+          return;
+        }
+        try {
+          // Fetch org guests to match exact guest ID
+          const listRes = await fetch(`${SB_URL}/rest/v1/guests?select=id,first_name,last_name,email,phone`, {
+            headers: {
+              apikey: SB_KEY,
+              Authorization: `Bearer ${token}`,
+            },
+          });
+          if (!listRes.ok) {
+            showToastMessage('Could not load guests from server.');
+            return;
+          }
+          const guests = await listRes.json().catch(() => []);
+          const lower = (cardText || '').toLowerCase();
+          const match = guests.find((g) => {
+            const full = `${g.first_name || ''} ${g.last_name || ''}`.trim().toLowerCase();
+            if (g.email && lower.includes(String(g.email).toLowerCase())) return true;
+            if (g.phone && lower.includes(String(g.phone).toLowerCase())) return true;
+            return full && lower.includes(full);
+          });
+          if (!match) {
+            showToastMessage('Could not match this guest in database.');
+            return;
+          }
+          const fullName = `${match.first_name || ''} ${match.last_name || ''}`.trim() || 'this guest';
+          if (!window.confirm(`Delete guest "${fullName}"? This cannot be undone.`)) return;
+
+          const delRes = await fetch(`${SB_URL}/rest/v1/guests?id=eq.${encodeURIComponent(match.id)}`, {
+            method: 'DELETE',
+            headers: {
+              apikey: SB_KEY,
+              Authorization: `Bearer ${token}`,
+            },
+          });
+          if (!delRes.ok) {
+            showToastMessage('Could not delete guest (check permissions or active bookings).');
+            return;
+          }
+          if (cardEl) cardEl.remove();
+          showToastMessage(`Deleted guest "${fullName}".`);
+        } catch {
+          showToastMessage('Network error while deleting guest.');
+        }
+      };
+
+      const injectDeleteButtons = () => {
+        if (!/^#\/guests\b/i.test(window.location.hash || '')) return;
+        const buttons = document.querySelectorAll('button');
+        for (const btn of buttons) {
+          const txt = (btn.innerText || btn.textContent || '').trim();
+          if (!/qr pass|view qr|show qr/i.test(txt)) continue;
+          const card = btn.closest('div[class*="rounded"], article, li') || btn.parentElement;
+          if (!card || card.querySelector('[data-sp-delete-guest]')) continue;
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.dataset.spInjected = '1';
+          delBtn.dataset.spDeleteGuest = '1';
+          delBtn.textContent = 'Delete';
+          delBtn.style.cssText = 'margin-left:6px;padding:6px 10px;border-radius:8px;border:1px solid #fecaca;background:#fef2f2;color:#dc2626;font-size:12px;font-weight:600;cursor:pointer;';
+          delBtn.addEventListener('click', (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            deleteGuestFromSupabase(card.innerText || card.textContent || '', card);
+          });
+          btn.insertAdjacentElement('afterend', delBtn);
+        }
+      };
+
+      setInterval(injectDeleteButtons, 1200);
+    })();
+
     // Replace confusing raw JWT expiration error messages with a clear human message
     (function humanizeJwtErrors() {
       const replaceJwtText = () => {
