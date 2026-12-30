@@ -7130,39 +7130,81 @@
         if (status === 'success' && STRIPE_ADDON_LINKS[addonKey]) {
           const addon = STRIPE_ADDON_LINKS[addonKey];
           const addonId = ADDON_KEY_TO_ID[addonKey];
-          showToastMessage(`Payment succeeded! Activating ${addon.name}…`);
-          // Immediately persist the add-on to Supabase organizations.active_add_ons
-          const token = getAuthToken();
-          if (token && addonId) {
-            const SB_URL = 'https://tpvnrvqjuawsmufxxzwk.supabase.co';
-            const SB_KEY = 'sb_publishable_Ar5pKq2Sc9Ov6uvNBctweQ_J48-hdmV';
-            fetch(`${SB_URL}/rest/v1/organizations?select=id,active_add_ons`, {
-              headers: { apikey: SB_KEY, Authorization: `Bearer ${token}` },
-            })
-              .then((r) => r.json())
-              .then((orgs) => {
-                const org = Array.isArray(orgs) && orgs[0];
-                if (!org) return;
-                const cur = Array.isArray(org.active_add_ons) ? org.active_add_ons : [];
-                const next = cur.includes(addonId) ? cur : [...cur, addonId];
-                return fetch(`${SB_URL}/rest/v1/organizations?id=eq.${encodeURIComponent(org.id)}`, {
-                  method: 'PATCH',
-                  headers: {
-                    apikey: SB_KEY,
-                    Authorization: `Bearer ${token}`,
-                    'Content-Type': 'application/json',
-                  },
-                  body: JSON.stringify({ active_add_ons: next }),
-                });
-              })
-              .then(() => {
-                showToastMessage(`${addon.name} activated! Reloading…`);
-                setTimeout(() => window.location.reload(), 600);
-              })
-              .catch(() => {});
-          }
           const cleanUrl = `${window.location.pathname}${window.location.hash || '#/billing'}`;
           window.history.replaceState({}, document.title, cleanUrl);
+          showToastMessage(`Payment succeeded! Activating ${addon.name}…`);
+
+          (async () => {
+            const SB_URL = 'https://tpvnrvqjuawsmufxxzwk.supabase.co';
+            const SB_KEY = 'sb_publishable_Ar5pKq2Sc9Ov6uvNBctweQ_J48-hdmV';
+            let token = getAuthToken();
+
+            const tryActivate = async (tok) => {
+              const listRes = await fetch(`${SB_URL}/rest/v1/organizations?select=id,active_add_ons`, {
+                headers: { apikey: SB_KEY, Authorization: `Bearer ${tok}` },
+              });
+              if (listRes.status === 401) return { status: 401 };
+              if (!listRes.ok) return { status: listRes.status, error: 'Could not load organization.' };
+              const orgs = await listRes.json().catch(() => []);
+              const org = Array.isArray(orgs) && orgs[0];
+              if (!org) return { status: 404, error: 'Organization not found.' };
+              const cur = Array.isArray(org.active_add_ons) ? org.active_add_ons : [];
+              const next = cur.includes(addonId) ? cur : [...cur, addonId];
+              const patchRes = await fetch(`${SB_URL}/rest/v1/organizations?id=eq.${encodeURIComponent(org.id)}`, {
+                method: 'PATCH',
+                headers: {
+                  apikey: SB_KEY,
+                  Authorization: `Bearer ${tok}`,
+                  'Content-Type': 'application/json',
+                  Prefer: 'return=representation',
+                },
+                body: JSON.stringify({ active_add_ons: next }),
+              });
+              if (!patchRes.ok) {
+                const errTxt = await patchRes.text().catch(() => '');
+                return { status: patchRes.status, error: errTxt || 'Failed to save add-on.' };
+              }
+              const rows = await patchRes.json().catch(() => []);
+              const saved = Array.isArray(rows) && rows[0] && Array.isArray(rows[0].active_add_ons) && rows[0].active_add_ons.includes(addonId);
+              if (!saved) return { status: 403, error: 'Add-on update was not saved (check permissions).' };
+              return { status: 200, ok: true };
+            };
+
+            try {
+              if (!token) {
+                showToastMessage('Please sign in and refresh to activate your add-on.');
+                return;
+              }
+              let result = await tryActivate(token);
+              if (result.status === 401) {
+                const rt = localStorage.getItem('staypilot_refresh_token');
+                if (rt) {
+                  const refRes = await fetch(`${SB_URL}/auth/v1/token?grant_type=refresh_token`, {
+                    method: 'POST',
+                    headers: { apikey: SB_KEY, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ refresh_token: rt }),
+                  });
+                  if (refRes.ok) {
+                    const refData = await refRes.json().catch(() => null);
+                    if (refData && refData.access_token) {
+                      token = refData.access_token;
+                      localStorage.setItem('staypilot_token', token);
+                      if (refData.refresh_token) localStorage.setItem('staypilot_refresh_token', refData.refresh_token);
+                      result = await tryActivate(token);
+                    }
+                  }
+                }
+              }
+              if (result.ok) {
+                showToastMessage(`${addon.name} activated! Reloading…`);
+                setTimeout(() => window.location.reload(), 600);
+              } else {
+                showToastMessage(`Could not activate ${addon.name}: ${result.error || 'Please refresh and try again.'}`);
+              }
+            } catch {
+              showToastMessage(`Network error activating ${addon.name}. Please refresh the page.`);
+            }
+          })();
         } else if (status === 'success' && STRIPE_PLANS_META[planKey]) {
           const meta = STRIPE_PLANS_META[planKey];
           // Replace the old plan with the newly purchased plan (user loses the old plan)
@@ -7484,8 +7526,8 @@
         const btn = ev.target.closest('button');
         if (!btn || btn.disabled) return;
         const label = (btn.innerText || btn.textContent || '').trim();
-        if (/^(cancel|remove|disable|active|added)/i.test(label)) return;
-        if (!/(activate|add|enable|buy|subscribe|get|unlock)/i.test(label)) return;
+        if (/^(deactivate|cancel|remove|disable|active|added)/i.test(label)) return;
+        if (!/\b(activate|add|enable|buy|subscribe|get|unlock)\b/i.test(label)) return;
         const card = btn.closest('div[class*="border"], div[class*="rounded"], article, section');
         if (!card) return;
         const cardText = (card.innerText || card.textContent || '').toLowerCase();
