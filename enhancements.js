@@ -7908,6 +7908,164 @@
       }, 1200);
     })();
 
+    // Record & render a working Billing History table on #/billing (plus Stripe invoice portal link)
+    (function renderBillingHistoryPanel() {
+      const HISTORY_KEY = 'sp_billing_history';
+      const PLAN_PRICES = { starter: 0, professional: 19, enterprise: 101, scale: 599, sovereign: 1999 };
+      const ADDON_PRICES = {
+        ota_channel_pack: { name: 'Multi-Channel iCal Sync Pack', price: 6 },
+        advanced_reports_pack: { name: 'Executive Report Pack', price: 8 },
+        marketing_suite: { name: 'Growth Marketing Suite', price: 9 },
+        website_builder_pro: { name: 'Direct Booking Site Pro', price: 7 },
+        extra_property_slot: { name: 'Additional Property Slot (+1)', price: 8 },
+      };
+
+      const readHistory = () => {
+        try {
+          const arr = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+          return Array.isArray(arr) ? arr : [];
+        } catch {
+          return [];
+        }
+      };
+
+      const saveHistoryEntry = (entry) => {
+        try {
+          const arr = readHistory();
+          arr.unshift(entry);
+          localStorage.setItem(HISTORY_KEY, JSON.stringify(arr.slice(0, 50)));
+        } catch {}
+      };
+
+      // Capture any Stripe return right away
+      try {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('stripe_status') === 'success') {
+          const planKey = String(params.get('plan') || '').toLowerCase();
+          const addonKey = String(params.get('addon') || '').toLowerCase();
+          const now = new Date().toISOString();
+          if (planKey && PLAN_PRICES[planKey] !== undefined) {
+            const name = (STRIPE_PLANS_META[planKey] && STRIPE_PLANS_META[planKey].name) || planKey;
+            saveHistoryEntry({
+              date: now,
+              item: `${name} Plan`,
+              type: 'Plan',
+              amount: PLAN_PRICES[planKey],
+              status: 'Paid (Test Mode)',
+            });
+          } else if (addonKey && ADDON_PRICES[addonKey]) {
+            saveHistoryEntry({
+              date: now,
+              item: ADDON_PRICES[addonKey].name,
+              type: 'Add-On',
+              amount: ADDON_PRICES[addonKey].price,
+              status: 'Paid (Test Mode)',
+            });
+          }
+        }
+      } catch {}
+
+      const render = () => {
+        if (!/^#\/billing/i.test(window.location.hash || '')) {
+          const old = document.getElementById('sp-billing-history-panel');
+          if (old) old.remove();
+          return;
+        }
+        const root = document.querySelector('#root main') || document.querySelector('#root');
+        if (!root || document.getElementById('sp-billing-history-panel')) return;
+
+        const history = readHistory();
+        const activePlan = String(localStorage.getItem('sp_active_plan') || '').toLowerCase();
+        const rows = history.length > 0
+          ? history
+          : (activePlan && activePlan !== 'starter' && PLAN_PRICES[activePlan] !== undefined
+            ? [{
+                date: new Date().toISOString(),
+                item: `${(STRIPE_PLANS_META[activePlan] && STRIPE_PLANS_META[activePlan].name) || activePlan} Plan`,
+                type: 'Plan',
+                amount: PLAN_PRICES[activePlan],
+                status: 'Active (Test Mode)',
+              }]
+            : []);
+
+        const box = document.createElement('div');
+        box.id = 'sp-billing-history-panel';
+        box.dataset.spInjected = '1';
+        box.style.cssText = 'margin:20px 0;padding:18px;border-radius:14px;border:1px solid #e2e8f0;background:#fff;box-shadow:0 1px 3px rgba(15,23,42,.05);font-family:Inter,system-ui,sans-serif;';
+
+        const head = document.createElement('div');
+        head.style.cssText = 'display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;';
+        head.innerHTML = `
+          <div>
+            <div style="font-size:15px;font-weight:800;color:#0f172a;">Billing History</div>
+            <div style="font-size:12px;color:#64748b;">Recent Stripe test plan &amp; add-on payments</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" id="sp-bh-csv" style="padding:6px 11px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-size:12px;font-weight:600;cursor:pointer;">Export CSV</button>
+            <a href="${STRIPE_CUSTOMER_PORTAL_URL}" target="_blank" rel="noopener noreferrer" style="padding:6px 11px;border-radius:8px;background:#0f172a;color:#fff;font-size:12px;font-weight:600;text-decoration:none;">Stripe Invoices →</a>
+          </div>
+        `;
+        box.appendChild(head);
+
+        if (rows.length === 0) {
+          const empty = document.createElement('div');
+          empty.style.cssText = 'font-size:13px;color:#64748b;padding:14px;border-radius:10px;background:#f8fafc;border:1px dashed #cbd5e1;text-align:center;';
+          empty.textContent = 'No payments yet — completed Stripe test payments will appear here automatically.';
+          box.appendChild(empty);
+        } else {
+          const tableWrap = document.createElement('div');
+          tableWrap.style.cssText = 'overflow-x:auto;';
+          const bodyHtml = rows.map((r) => `
+            <tr style="border-top:1px solid #f1f5f9;">
+              <td style="padding:9px 8px;font-size:12.5px;color:#475569;white-space:nowrap;">${new Date(r.date).toLocaleDateString()}</td>
+              <td style="padding:9px 8px;font-size:12.5px;font-weight:700;color:#0f172a;">${r.item}</td>
+              <td style="padding:9px 8px;font-size:12px;color:#64748b;">${r.type}</td>
+              <td style="padding:9px 8px;font-size:12.5px;font-weight:700;color:#0f766e;">$${Number(r.amount || 0).toFixed(2)}</td>
+              <td style="padding:9px 8px;"><span style="display:inline-block;padding:2px 8px;border-radius:999px;background:#dcfce7;color:#166534;font-size:11px;font-weight:700;">${r.status}</span></td>
+            </tr>
+          `).join('');
+          tableWrap.innerHTML = `
+            <table style="width:100%;border-collapse:collapse;text-align:left;">
+              <thead>
+                <tr style="font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#64748b;">
+                  <th style="padding:6px 8px;">Date</th>
+                  <th style="padding:6px 8px;">Item</th>
+                  <th style="padding:6px 8px;">Type</th>
+                  <th style="padding:6px 8px;">Amount</th>
+                  <th style="padding:6px 8px;">Status</th>
+                </tr>
+              </thead>
+              <tbody>${bodyHtml}</tbody>
+            </table>
+          `;
+          box.appendChild(tableWrap);
+        }
+
+        const csvBtn = box.querySelector('#sp-bh-csv');
+        if (csvBtn) {
+          csvBtn.addEventListener('click', () => {
+            const lines = ['Date,Item,Type,Amount,Status'];
+            for (const r of rows) {
+              lines.push(`"${new Date(r.date).toISOString()}","${String(r.item).replace(/"/g, '""')}","${r.type}","${Number(r.amount || 0).toFixed(2)}","${r.status}"`);
+            }
+            const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'staypilot-billing-history.csv';
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 1000);
+            showToastMessage('Billing history CSV downloaded!');
+          });
+        }
+
+        root.appendChild(box);
+      };
+
+      setInterval(render, 1800);
+    })();
+
     // Show a working Active Add-Ons launcher panel on #/billing for unlocked add-ons
     (function renderActiveAddOnsHub() {
       const ADDON_FEATURES = {
