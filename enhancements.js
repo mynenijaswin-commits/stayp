@@ -7383,11 +7383,11 @@
       };
 
       const injectDeleteButtons = () => {
-        if (!/^#\/guests\b/i.test(window.location.hash || '')) return;
+        if (!/#\/guests/i.test(window.location.hash || '')) return;
         const buttons = document.querySelectorAll('button');
         for (const btn of buttons) {
           const txt = (btn.innerText || btn.textContent || '').trim();
-          if (!/qr pass|view qr|show qr|view profile|edit guest|edit profile/i.test(txt)) continue;
+          if (!/qr pass|view qr|show qr|view profile|edit guest|edit profile|new booking|close/i.test(txt)) continue;
           const card = btn.closest('[role="dialog"], div[class*="rounded"], article, li') || btn.parentElement;
           if (!card || card.querySelector('[data-sp-delete-guest]')) continue;
 
