@@ -7112,6 +7112,62 @@
       );
     })();
 
+    // Disallow numbers and special characters in First Name, Last Name & Nationality
+    (function enforceLettersOnlyFields() {
+      const LETTERS_ONLY_RE = /^[A-Za-z\s]*$/;
+      const getFieldLabel = (el) => {
+        if (!el || el.tagName !== 'INPUT') return null;
+        const meta = `${el.getAttribute('name') || ''} ${el.getAttribute('id') || ''} ${el.getAttribute('placeholder') || ''} ${el.getAttribute('aria-label') || ''}`.toLowerCase();
+        if (/first\s*name|first_name|firstname/.test(meta)) return 'First name';
+        if (/last\s*name|last_name|lastname/.test(meta)) return 'Last name';
+        if (/nationality/.test(meta)) return 'Nationality';
+        return null;
+      };
+
+      document.addEventListener(
+        'input',
+        (ev) => {
+          const el = ev.target;
+          const label = getFieldLabel(el);
+          if (!label) return;
+          if (LETTERS_ONLY_RE.test(el.value || '')) {
+            el.setCustomValidity('');
+            el.style.borderColor = '';
+          } else {
+            el.setCustomValidity(`${label} can only contain letters and spaces.`);
+            el.style.borderColor = '#dc2626';
+          }
+        },
+        true
+      );
+
+      document.addEventListener(
+        'submit',
+        (ev) => {
+          const form = ev.target;
+          if (!form || !form.querySelectorAll) return;
+          const inputs = form.querySelectorAll('input');
+          for (const el of inputs) {
+            const label = getFieldLabel(el);
+            if (!label) continue;
+            const val = el.value || '';
+            if (!LETTERS_ONLY_RE.test(val)) {
+              ev.preventDefault();
+              ev.stopPropagation();
+              if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+              el.setCustomValidity(`${label} can only contain letters and spaces.`);
+              el.style.borderColor = '#dc2626';
+              el.focus();
+              if (typeof el.reportValidity === 'function') el.reportValidity();
+              showToastMessage(`${label} cannot contain numbers or special characters.`);
+              return;
+            }
+          }
+        },
+        true
+      );
+    })();
+
     // Intercept React's native "Switch to Professional / Enterprise / Starter" buttons
     // so clicking any plan opens the Stripe Test Checkout modal first.
     document.addEventListener(
