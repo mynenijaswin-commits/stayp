@@ -2018,7 +2018,7 @@
     if (paymentLink && planKey !== activePlan) {
       const isUpgradeFromPaid = activePlan && activePlan !== 'starter';
       const targetUrl = isUpgradeFromPaid
-        ? `${paymentLink}?prefilled_promo_code=UPGRADE40`
+        ? `${paymentLink}?prefilled_promo_code=UPGRADE40F`
         : paymentLink;
       window.location.href = targetUrl;
       return;
