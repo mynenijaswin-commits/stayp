@@ -2025,6 +2025,9 @@
         activePlan &&
         activePlan !== 'starter' &&
         (PLAN_RANK[planKey] ?? 0) > (PLAN_RANK[activePlan] ?? 0);
+      if (isUpgradeFromPaid) {
+        showToastMessage(`You can't switch between plans for free — upgrading to ${meta.name} gives you 40% off forever!`);
+      }
       const targetUrl = isUpgradeFromPaid
         ? `${paymentLink}?prefilled_promo_code=UPGRADE40F`
         : paymentLink;
@@ -2340,6 +2343,10 @@
       banner.appendChild(bt);
       const bActions = document.createElement('div');
       bActions.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;';
+      const upgradeNote = document.createElement('div');
+      upgradeNote.style.cssText = 'width:100%;font-size:12px;color:#475569;margin-top:4px;';
+      upgradeNote.textContent = "Note: You can't switch between plans for free after purchasing — upgrading to a higher plan automatically gives you 40% off forever.";
+      banner.appendChild(upgradeNote);
       const sBtn = document.createElement('button');
       sBtn.type = 'button';
       sBtn.className = 'sp-id-btn sp-id-btn--primary';
