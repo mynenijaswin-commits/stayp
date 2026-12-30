@@ -7348,6 +7348,25 @@
         if (status === 'success' && STRIPE_ADDON_LINKS[addonKey]) {
           const addon = STRIPE_ADDON_LINKS[addonKey];
           const addonId = ADDON_KEY_TO_ID[addonKey];
+          const addonPrices = {
+            ota_channel_pack: 6,
+            advanced_reports_pack: 8,
+            marketing_suite: 9,
+            website_builder_pro: 7,
+            extra_property_slot: 8,
+          };
+          try {
+            const arr = JSON.parse(localStorage.getItem('sp_billing_history') || '[]');
+            const list = Array.isArray(arr) ? arr : [];
+            list.unshift({
+              date: new Date().toISOString(),
+              item: addon.name,
+              type: 'Add-On',
+              amount: addonPrices[addonKey] || 0,
+              status: 'Paid (Test Mode)',
+            });
+            localStorage.setItem('sp_billing_history', JSON.stringify(list.slice(0, 500)));
+          } catch {}
           const cleanUrl = `${window.location.pathname}${window.location.hash || '#/billing'}`;
           window.history.replaceState({}, document.title, cleanUrl);
           showToastMessage(`Payment succeeded! Activating ${addon.name}…`);
@@ -7425,6 +7444,19 @@
           })();
         } else if (status === 'success' && STRIPE_PLANS_META[planKey]) {
           const meta = STRIPE_PLANS_META[planKey];
+          // Save plan purchase to Billing History before query params are cleared
+          try {
+            const arr = JSON.parse(localStorage.getItem('sp_billing_history') || '[]');
+            const list = Array.isArray(arr) ? arr : [];
+            list.unshift({
+              date: new Date().toISOString(),
+              item: `${meta.name} Plan`,
+              type: 'Plan',
+              amount: meta.monthlyUsd || 0,
+              status: 'Paid (Test Mode)',
+            });
+            localStorage.setItem('sp_billing_history', JSON.stringify(list.slice(0, 500)));
+          } catch {}
           // Replace the old plan with the newly purchased plan (user loses the old plan)
           try {
             localStorage.setItem('sp_paid_plans', JSON.stringify([planKey]));
