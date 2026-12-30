@@ -3008,14 +3008,19 @@
       const SB_KEY = 'sb_publishable_Ar5pKq2Sc9Ov6uvNBctweQ_J48-hdmV';
       const hdrs = { apikey: SB_KEY, Authorization: `Bearer ${token}` };
       try {
-        const [orgRes, propsRes, guestsRes] = await Promise.all([
+        const [orgRes, propsRes, guestsRes, roomsRes, bookingsRes] = await Promise.all([
           fetch(`${SB_URL}/rest/v1/organizations?select=name,plan_key,active_add_ons`, { headers: hdrs }),
           fetch(`${SB_URL}/rest/v1/properties?select=id,name`, { headers: hdrs }),
-          fetch(`${SB_URL}/rest/v1/guests?select=id`, { headers: hdrs }),
+          fetch(`${SB_URL}/rest/v1/guests?select=id,first_name,last_name,created_at`, { headers: hdrs }),
+          fetch(`${SB_URL}/rest/v1/rooms?select=id,property_id,status`, { headers: hdrs }),
+          fetch(`${SB_URL}/rest/v1/bookings?select=id,property_id,status,total_amount,check_in_date,check_out_date,created_at&order=created_at.desc&limit=200`, { headers: hdrs }),
         ]);
         const orgs = orgRes.ok ? await orgRes.json().catch(() => []) : [];
         const props = propsRes.ok ? await propsRes.json().catch(() => []) : [];
         const guests = guestsRes.ok ? await guestsRes.json().catch(() => []) : [];
+        const rooms = roomsRes.ok ? await roomsRes.json().catch(() => []) : [];
+        const bookings = bookingsRes.ok ? await bookingsRes.json().catch(() => []) : [];
+
         const org = (Array.isArray(orgs) && orgs[0]) || {};
         const addOns = Array.isArray(org.active_add_ons) ? org.active_add_ons : [];
         const planKey = String(localStorage.getItem('sp_active_plan') || org.plan_key || 'starter').toLowerCase();
@@ -3027,62 +3032,142 @@
         }
 
         const planName = (STRIPE_PLANS_META[planKey] && STRIPE_PLANS_META[planKey].name) || 'Professional';
+        const totalRevenue = bookings.reduce((s, b) => s + (Number(b.total_amount) || 0), 0);
+        const avgBooking = bookings.length > 0 ? totalRevenue / bookings.length : 0;
+        const propCount = Array.isArray(props) ? props.length : 0;
+        const roomCount = Array.isArray(rooms) ? rooms.length : 0;
+        const guestCount = Array.isArray(guests) ? guests.length : 0;
+
+        // Status breakdown
+        const statusCounts = {};
+        for (const b of bookings) {
+          const st = String(b.status || 'confirmed').toLowerCase();
+          statusCounts[st] = (statusCounts[st] || 0) + 1;
+        }
+        const statusTotal = Math.max(1, bookings.length);
+
         bodyEl.textContent = '';
 
+        // Header banner
         const headerCard = document.createElement('div');
-        headerCard.style.cssText = 'padding:12px 14px;border-radius:10px;background:#f0fdf4;border:1px solid #bbf7d0;margin-bottom:14px;font-size:13px;color:#166534;font-weight:600;';
-        headerCard.textContent = `Unlocked via ${planName} Plan${addOns.includes('ao_rep') ? ' + Executive Report Pack' : ''} · Live Supabase Data`;
+        headerCard.style.cssText = 'padding:12px 14px;border-radius:12px;background:linear-gradient(135deg,#0f172a 0%,#1e3a8a 100%);color:#fff;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;';
+        headerCard.innerHTML = `
+          <div>
+            <div style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#93c5fd;font-weight:700;">${org.name || 'StayPilot'} · Live Executive Suite</div>
+            <div style="font-size:15px;font-weight:800;margin-top:2px;">${planName} Plan${addOns.includes('ao_rep') ? ' + Executive Report Pack' : ''}</div>
+          </div>
+          <div style="font-size:11px;background:rgba(255,255,255,.15);padding:4px 10px;border-radius:999px;font-weight:600;">Synced ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</div>
+        `;
         bodyEl.appendChild(headerCard);
 
+        // KPI Grid
         const kpiGrid = document.createElement('div');
-        kpiGrid.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px;';
+        kpiGrid.style.cssText = 'display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:16px;';
         const kpis = [
-          ['Organization', org.name || 'StayPilot'],
-          ['Active Plan', planName],
-          ['Properties', String(Array.isArray(props) ? props.length : 0)],
-          ['Total Guests', String(Array.isArray(guests) ? guests.length : 0)],
-          ['Active Add-Ons', String(addOns.length)],
-          ['Report Export', 'CSV Ready'],
+          ['Total Revenue', `$${totalRevenue.toLocaleString('en-US', { maximumFractionDigits: 0 })}`, '#0f766e'],
+          ['Avg. Booking Value', `$${avgBooking.toLocaleString('en-US', { maximumFractionDigits: 0 })}`, '#1d4ed8'],
+          ['Total Bookings', String(bookings.length), '#7c3aed'],
+          ['Total Guests', String(guestCount), '#0f172a'],
+          ['Properties / Rooms', `${propCount} / ${roomCount}`, '#b45309'],
+          ['Active Add-Ons', String(addOns.length), '#166534'],
         ];
-        for (const [label, val] of kpis) {
+        for (const [label, val, color] of kpis) {
           const card = document.createElement('div');
-          card.style.cssText = 'padding:12px;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;';
-          const l = document.createElement('div');
-          l.style.cssText = 'font-size:11.5px;color:#64748b;font-weight:600;margin-bottom:4px;';
-          l.textContent = label;
-          const v = document.createElement('div');
-          v.style.cssText = 'font-size:18px;color:#0f172a;font-weight:800;';
-          v.textContent = val;
-          card.appendChild(l);
-          card.appendChild(v);
+          card.style.cssText = 'padding:12px 14px;border-radius:12px;border:1px solid #e2e8f0;background:#fff;box-shadow:0 1px 2px rgba(15,23,42,.04);';
+          card.innerHTML = `<div style="font-size:11px;color:#64748b;font-weight:700;text-transform:uppercase;letter-spacing:.04em;margin-bottom:4px;">${label}</div><div style="font-size:20px;color:${color};font-weight:800;">${val}</div>`;
           kpiGrid.appendChild(card);
         }
         bodyEl.appendChild(kpiGrid);
 
+        // Booking Status Breakdown Bar Chart
+        const statusCard = document.createElement('div');
+        statusCard.style.cssText = 'padding:14px;border-radius:12px;border:1px solid #e2e8f0;background:#f8fafc;margin-bottom:16px;';
+        const statusColors = { confirmed: '#2563eb', checked_in: '#16a34a', checked_out: '#64748b', pending: '#d97706', cancelled: '#dc2626' };
+        let barsHtml = `<div style="font-size:12.5px;font-weight:800;color:#0f172a;margin-bottom:10px;">Booking Status Breakdown</div>`;
+        if (bookings.length === 0) {
+          barsHtml += `<div style="font-size:12px;color:#64748b;">No bookings recorded yet — metrics will populate automatically as guests book.</div>`;
+        } else {
+          for (const [st, cnt] of Object.entries(statusCounts)) {
+            const pct = Math.round((cnt / statusTotal) * 100);
+            const col = statusColors[st] || '#0ea5e9';
+            barsHtml += `
+              <div style="margin-bottom:8px;">
+                <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px;">
+                  <span style="font-weight:600;color:#334155;text-transform:capitalize;">${st.replace(/_/g, ' ')}</span>
+                  <span style="color:#475569;font-weight:700;">${cnt} (${pct}%)</span>
+                </div>
+                <div style="height:8px;background:#e2e8f0;border-radius:999px;overflow:hidden;">
+                  <div style="height:100%;width:${pct}%;background:${col};border-radius:999px;"></div>
+                </div>
+              </div>`;
+          }
+        }
+        statusCard.innerHTML = barsHtml;
+        bodyEl.appendChild(statusCard);
+
+        // Property Portfolio Performance
+        if (props.length > 0) {
+          const propCard = document.createElement('div');
+          propCard.style.cssText = 'padding:14px;border-radius:12px;border:1px solid #e2e8f0;background:#fff;margin-bottom:16px;';
+          let propHtml = `<div style="font-size:12.5px;font-weight:800;color:#0f172a;margin-bottom:10px;">Property Portfolio</div>`;
+          for (const p of props) {
+            const pRooms = rooms.filter((r) => r.property_id === p.id).length;
+            const pBookings = bookings.filter((b) => b.property_id === p.id);
+            const pRev = pBookings.reduce((s, b) => s + (Number(b.total_amount) || 0), 0);
+            propHtml += `
+              <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid #f1f5f9;font-size:12.5px;">
+                <div>
+                  <div style="font-weight:700;color:#0f172a;">${p.name || 'Property'}</div>
+                  <div style="font-size:11px;color:#64748b;">${pRooms} rooms · ${pBookings.length} bookings</div>
+                </div>
+                <div style="font-weight:800;color:#0f766e;">$${pRev.toLocaleString('en-US', { maximumFractionDigits: 0 })}</div>
+              </div>`;
+          }
+          propCard.innerHTML = propHtml;
+          bodyEl.appendChild(propCard);
+        }
+
+        // Action Bar (CSV + Print/PDF)
+        const actions = document.createElement('div');
+        actions.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:8px;';
+
         const csvBtn = document.createElement('button');
         csvBtn.type = 'button';
         csvBtn.className = 'sp-ai-submit';
-        csvBtn.textContent = 'Download Executive Summary (CSV)';
+        csvBtn.textContent = 'Export Full CSV';
         csvBtn.addEventListener('click', () => {
-          const csv = [
+          const lines = [
             'Metric,Value',
             `"Organization","${(org.name || 'StayPilot').replace(/"/g, '""')}"`,
             `"Plan","${planName}"`,
-            `"Properties","${Array.isArray(props) ? props.length : 0}"`,
-            `"Total Guests","${Array.isArray(guests) ? guests.length : 0}"`,
+            `"Total Revenue","${totalRevenue.toFixed(2)}"`,
+            `"Avg Booking Value","${avgBooking.toFixed(2)}"`,
+            `"Properties","${propCount}"`,
+            `"Rooms","${roomCount}"`,
+            `"Total Bookings","${bookings.length}"`,
+            `"Total Guests","${guestCount}"`,
             `"Active Add-Ons","${addOns.join(' ')}"`,
-          ].join('\n');
-          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          ];
+          const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           a.href = url;
-          a.download = `staypilot-executive-summary.csv`;
+          a.download = 'staypilot-executive-report.csv';
           document.body.appendChild(a);
           a.click();
           setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 1000);
-          showToastMessage('Executive summary CSV downloaded!');
+          showToastMessage('Executive report CSV downloaded!');
         });
-        bodyEl.appendChild(csvBtn);
+
+        const printBtn = document.createElement('button');
+        printBtn.type = 'button';
+        printBtn.style.cssText = 'padding:10px 14px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;color:#0f172a;font-size:13px;font-weight:700;cursor:pointer;';
+        printBtn.textContent = 'Print / Save PDF';
+        printBtn.addEventListener('click', () => window.print());
+
+        actions.appendChild(csvBtn);
+        actions.appendChild(printBtn);
+        bodyEl.appendChild(actions);
       } catch {
         renderExecStatsBody(bodyEl, null, 'Could not load Executive Statistics right now.', closeDrawer);
       }
