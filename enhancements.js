@@ -7993,7 +7993,9 @@
               </div>
               <div>
                 <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Shift Label</label>
-                <input id="sp-es-label" type="text" value="${String(sch.shiftLabel || sch.shiftType || 'Shift').replace(/"/g, '&quot;')}" style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:13.5px;" />
+                <select id="sp-es-label" style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:13.5px;background:#fff;">
+                  ${['Morning', 'Noon', 'Afternoon', 'Evening', 'Night'].map((lbl) => `<option value="${lbl}" ${String(sch.shiftLabel || sch.shiftType || 'Morning').toLowerCase() === lbl.toLowerCase() ? 'selected' : ''}>${lbl}</option>`).join('')}
+                </select>
               </div>
               <button type="submit" style="padding:10px 14px;border-radius:10px;border:0;background:#0f766e;color:#fff;font-size:14px;font-weight:700;cursor:pointer;">Save Shift</button>
             </form>
