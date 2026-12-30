@@ -3982,7 +3982,7 @@
     if (jsQrPromise) return jsQrPromise;
     jsQrPromise = new Promise((resolve) => {
       const s = document.createElement('script');
-      s.src = './vendor/jsqr.js';
+      s.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js';
       s.async = true;
       s.onload = () => resolve(typeof window.jsQR === 'function' ? window.jsQR : null);
       s.onerror = () => {
