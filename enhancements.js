@@ -6872,6 +6872,61 @@
     }
     runScan();
     injectStripeButtonsOnBaseCards();
+
+    // Activate plan & show confirmation when returning from Stripe Payment Links
+    (function handleStripeRedirectReturn() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const status = params.get('stripe_status');
+        const planKey = String(params.get('plan') || '').toLowerCase();
+        if (status === 'success' && STRIPE_PLANS_META[planKey]) {
+          const meta = STRIPE_PLANS_META[planKey];
+          try { localStorage.setItem('sp_active_plan', planKey); } catch {}
+          const applyActivePlan = () => {
+            aiState.status = {
+              ...(aiState.status || { authenticated: !!getAuthToken() }),
+              planKey,
+              planName: meta.name,
+              statsTier: { starter: 0, professional: 1, enterprise: 2, scale: 3, sovereign: 4 }[planKey] ?? 0,
+            };
+            aiState.lastBadgePlan = planKey;
+            updateAiTriggerBadge(planKey);
+            syncPremiumPlanCards(planKey);
+          };
+          applyActivePlan();
+          setTimeout(applyActivePlan, 600);
+          setTimeout(applyActivePlan, 1500);
+          showToastMessage(`Payment succeeded! You are now on the ${meta.name} plan.`);
+
+          // Also attempt to persist via backend if available & authenticated
+          const token = getAuthToken();
+          if (token) {
+            fetch('/api/plans/switch', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify({ planKey }),
+            }).catch(() => {});
+          }
+
+          // Clean up query params while keeping the hash route (#/billing)
+          const cleanUrl = `${window.location.pathname}${window.location.hash || '#/billing'}`;
+          window.history.replaceState({}, document.title, cleanUrl);
+        } else {
+          const savedPlan = localStorage.getItem('sp_active_plan');
+          if (savedPlan && STRIPE_PLANS_META[savedPlan]) {
+            aiState.lastBadgePlan = savedPlan;
+            setTimeout(() => {
+              updateAiTriggerBadge(savedPlan);
+              syncPremiumPlanCards(savedPlan);
+            }, 500);
+          }
+        }
+      } catch {}
+    })();
+
     // Intercept React's native "Switch to Professional / Enterprise / Starter" buttons
     // so clicking any plan opens the Stripe Test Checkout modal first.
     document.addEventListener(
