@@ -7495,6 +7495,14 @@
           const alphaLabel = getAlphaLabel(el);
           if (alphaLabel) {
             const val = el.value || '';
+            if (el.required && !val.trim()) {
+              el.setCustomValidity(`${alphaLabel} is required.`);
+              el.style.borderColor = '#dc2626';
+              el.focus();
+              if (typeof el.reportValidity === 'function') el.reportValidity();
+              showToastMessage(`${alphaLabel} is required.`);
+              return false;
+            }
             if (!LETTERS_ONLY_RE.test(val)) {
               el.setCustomValidity(`${alphaLabel} can only contain letters and spaces.`);
               el.style.borderColor = '#dc2626';
@@ -7505,13 +7513,14 @@
             }
           }
           if (isPhoneInput(el)) {
-            const val = el.value || '';
-            if (val.trim() !== '' && !isValidPhone(val)) {
-              el.setCustomValidity(PHONE_MSG);
+            const digitsOnly = String(el.value || '').replace(/\D+/g, '').slice(0, 10);
+            if (el.value !== digitsOnly) el.value = digitsOnly;
+            if (digitsOnly.length !== 10) {
+              el.setCustomValidity('Please enter exactly 10 digits.');
               el.style.borderColor = '#dc2626';
               el.focus();
               if (typeof el.reportValidity === 'function') el.reportValidity();
-              showToastMessage(PHONE_MSG);
+              showToastMessage('Please enter exactly 10 digits for the phone number.');
               return false;
             }
           }
@@ -7534,9 +7543,15 @@
             }
           }
           if (isPhoneInput(el)) {
-            if ((el.value || '').trim() === '' || isValidPhone(el.value)) {
+            const digitsOnly = String(el.value || '').replace(/\D+/g, '').slice(0, 10);
+            if (el.value !== digitsOnly) {
+              el.value = digitsOnly;
+            }
+            el.setAttribute('maxlength', '10');
+            el.setAttribute('inputmode', 'numeric');
+            if (digitsOnly.length === 10) {
               el.setCustomValidity('');
-              el.style.borderColor = '';
+              el.style.borderColor = '#16a34a';
             } else {
               el.setCustomValidity(PHONE_MSG);
               el.style.borderColor = '#dc2626';
@@ -7675,6 +7690,222 @@
       };
 
       setInterval(injectDeleteButtons, 1200);
+    })();
+
+    // Enforce red borders on empty required fields, block past check-in/out dates,
+    // default "Initial Payment" label to Pending, and allow editing existing bookings.
+    (function enhanceBookingsAndForms() {
+      const SB_URL = 'https://tpvnrvqjuawsmufxxzwk.supabase.co';
+      const SB_KEY = 'sb_publishable_Ar5pKq2Sc9Ov6uvNBctweQ_J48-hdmV';
+
+      const getTodayIso = () => {
+        const d = new Date();
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      };
+
+      const enforceDateMinsAndEmptyBorders = () => {
+        const today = getTodayIso();
+        const dateInputs = document.querySelectorAll('input[type="date"]');
+        for (const el of dateInputs) {
+          if (el.getAttribute('min') !== today) {
+            el.setAttribute('min', today);
+          }
+          if (el.value && el.value < today) {
+            el.style.borderColor = '#dc2626';
+            el.setCustomValidity(`Date cannot be earlier than ${today}.`);
+          } else if (el.value) {
+            el.setCustomValidity('');
+          }
+        }
+
+        // Replace "Paid in Full" on initial booking payment selector with "Pending"
+        const opts = document.querySelectorAll('option');
+        for (const opt of opts) {
+          const t = (opt.textContent || '').trim();
+          if (/^paid in full$/i.test(t) && /payment|initial/i.test((opt.closest('div, label, form')?.textContent || ''))) {
+            opt.textContent = 'Pending (until confirmed)';
+          }
+        }
+
+        // Ensure phone inputs always have maxlength=10 and numeric inputmode
+        const allInputs = document.querySelectorAll('input');
+        for (const el of allInputs) {
+          const meta = `${el.type || ''} ${el.name || ''} ${el.id || ''} ${el.placeholder || ''} ${el.getAttribute('aria-label') || ''}`.toLowerCase();
+          if (el.type === 'tel' || /phone|mobile/.test(meta)) {
+            if (el.getAttribute('maxlength') !== '10') el.setAttribute('maxlength', '10');
+            if (el.getAttribute('inputmode') !== 'numeric') el.setAttribute('inputmode', 'numeric');
+          }
+        }
+      };
+
+      // Block clicking submit on any form with empty required fields (highlight red, not green)
+      document.addEventListener(
+        'invalid',
+        (ev) => {
+          const el = ev.target;
+          if (el && el.style) {
+            el.style.borderColor = '#dc2626';
+            el.style.boxShadow = '0 0 0 2px rgba(220,38,38,0.18)';
+          }
+        },
+        true
+      );
+
+      // Edit existing booking modal (saves check-in, check-out, status & payment status to Supabase)
+      const openEditBookingModal = (booking, token) => {
+        const old = document.getElementById('sp-edit-booking-backdrop');
+        if (old) old.remove();
+        const today = getTodayIso();
+
+        const backdrop = document.createElement('div');
+        backdrop.id = 'sp-edit-booking-backdrop';
+        backdrop.dataset.spInjected = '1';
+        backdrop.style.cssText = 'position:fixed;inset:0;z-index:99995;background:rgba(15,23,42,0.65);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;font-family:Inter,system-ui,sans-serif;';
+
+        backdrop.innerHTML = `
+          <div style="width:100%;max-width:440px;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 24px 64px rgba(15,23,42,.35);border:1px solid #e2e8f0;">
+            <div style="background:#0f172a;color:#fff;padding:16px 20px;display:flex;justify-content:space-between;align-items:center;">
+              <div>
+                <div style="font-size:15px;font-weight:800;">Edit Booking</div>
+                <div style="font-size:12px;color:#94a3b8;">Update dates, booking status &amp; payment</div>
+              </div>
+              <button type="button" id="sp-eb-close" style="background:rgba(255,255,255,.12);border:0;color:#fff;width:28px;height:28px;border-radius:8px;cursor:pointer;font-size:18px;line-height:1;">×</button>
+            </div>
+            <form id="sp-eb-form" style="padding:18px 20px;display:flex;flex-direction:column;gap:12px;">
+              <div>
+                <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Check-in Date</label>
+                <input id="sp-eb-in" type="date" min="${today}" value="${String(booking.check_in_date || '').slice(0, 10)}" required style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:13.5px;" />
+              </div>
+              <div>
+                <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Check-out Date</label>
+                <input id="sp-eb-out" type="date" min="${today}" value="${String(booking.check_out_date || '').slice(0, 10)}" required style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:13.5px;" />
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <div>
+                  <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Booking Status</label>
+                  <select id="sp-eb-status" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:13.5px;">
+                    <option value="pending" ${booking.status === 'pending' ? 'selected' : ''}>Pending</option>
+                    <option value="confirmed" ${booking.status === 'confirmed' ? 'selected' : ''}>Confirmed</option>
+                    <option value="checked_in" ${booking.status === 'checked_in' ? 'selected' : ''}>Checked In</option>
+                    <option value="checked_out" ${booking.status === 'checked_out' ? 'selected' : ''}>Checked Out</option>
+                    <option value="cancelled" ${booking.status === 'cancelled' ? 'selected' : ''}>Cancelled</option>
+                  </select>
+                </div>
+                <div>
+                  <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Payment Status</label>
+                  <select id="sp-eb-pay" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:13.5px;">
+                    <option value="pending" ${(booking.payment_status || 'pending') !== 'paid' ? 'selected' : ''}>Pending</option>
+                    <option value="paid" ${booking.payment_status === 'paid' ? 'selected' : ''}>Paid</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Total Amount</label>
+                <input id="sp-eb-amt" type="number" step="0.01" min="0" value="${Number(booking.total_amount || 0)}" style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:13.5px;" />
+              </div>
+              <button type="submit" id="sp-eb-save" style="padding:10px 14px;border-radius:10px;border:0;background:#0f766e;color:#fff;font-size:14px;font-weight:700;cursor:pointer;">Save Booking Changes</button>
+            </form>
+          </div>
+        `;
+
+        backdrop.querySelector('#sp-eb-close').addEventListener('click', () => backdrop.remove());
+        backdrop.addEventListener('click', (e) => { if (e.target === backdrop) backdrop.remove(); });
+        backdrop.querySelector('#sp-eb-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const inDate = backdrop.querySelector('#sp-eb-in').value;
+          const outDate = backdrop.querySelector('#sp-eb-out').value;
+          if (inDate < today || outDate < today) {
+            showToastMessage('Check-in and check-out dates cannot be before today.');
+            return;
+          }
+          if (outDate < inDate) {
+            showToastMessage('Check-out date cannot be before check-in date.');
+            return;
+          }
+          const saveBtn = backdrop.querySelector('#sp-eb-save');
+          saveBtn.disabled = true;
+          saveBtn.textContent = 'Saving…';
+          try {
+            const payStatus = backdrop.querySelector('#sp-eb-pay').value;
+            const res = await fetch(`${SB_URL}/rest/v1/bookings?id=eq.${encodeURIComponent(booking.id)}`, {
+              method: 'PATCH',
+              headers: {
+                apikey: SB_KEY,
+                Authorization: `Bearer ${token}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                check_in_date: inDate,
+                check_out_date: outDate,
+                status: backdrop.querySelector('#sp-eb-status').value,
+                payment_status: payStatus,
+                total_amount: Number(backdrop.querySelector('#sp-eb-amt').value) || 0,
+              }),
+            });
+            if (!res.ok) {
+              showToastMessage('Could not update booking.');
+              saveBtn.disabled = false;
+              saveBtn.textContent = 'Save Booking Changes';
+              return;
+            }
+            backdrop.remove();
+            showToastMessage(`Booking updated (${payStatus === 'paid' ? 'Paid' : 'Pending'}). Reloading…`);
+            setTimeout(() => window.location.reload(), 500);
+          } catch {
+            showToastMessage('Network error while updating booking.');
+            saveBtn.disabled = false;
+            saveBtn.textContent = 'Save Booking Changes';
+          }
+        });
+        document.body.appendChild(backdrop);
+      };
+
+      const injectEditBookingButtons = () => {
+        if (!/^#\/bookings/i.test(window.location.hash || '')) return;
+        const rows = document.querySelectorAll('tr, div[class*="rounded-xl"]');
+        for (const row of rows) {
+          if (row.querySelector('[data-sp-edit-booking]')) continue;
+          const txt = (row.innerText || row.textContent || '');
+          if (!/\b(confirmed|checked.?in|checked.?out|pending|cancelled)\b/i.test(txt)) continue;
+          if (!/\d{4}-\d{2}-\d{2}/.test(txt)) continue;
+          const dateMatch = txt.match(/(\d{4}-\d{2}-\d{2})/);
+          if (!dateMatch) continue;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.dataset.spInjected = '1';
+          btn.dataset.spEditBooking = '1';
+          btn.textContent = 'Edit';
+          btn.style.cssText = 'margin-left:8px;padding:4px 10px;border-radius:6px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-size:11.5px;font-weight:700;cursor:pointer;';
+          btn.addEventListener('click', async (ev) => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            const token = getAuthToken();
+            if (!token) { showToastMessage('Please sign in first.'); return; }
+            try {
+              const res = await fetch(`${SB_URL}/rest/v1/bookings?select=id,check_in_date,check_out_date,status,payment_status,total_amount&check_in_date=eq.${encodeURIComponent(dateMatch[1])}&limit=10`, {
+                headers: { apikey: SB_KEY, Authorization: `Bearer ${token}` },
+              });
+              const list = res.ok ? await res.json().catch(() => []) : [];
+              if (Array.isArray(list) && list[0]) {
+                openEditBookingModal(list[0], token);
+              } else {
+                showToastMessage('Could not load booking details.');
+              }
+            } catch {
+              showToastMessage('Network error loading booking.');
+            }
+          });
+          row.appendChild(btn);
+        }
+      };
+
+      setInterval(() => {
+        enforceDateMinsAndEmptyBorders();
+        injectEditBookingButtons();
+      }, 1200);
     })();
 
     // Show a working Active Add-Ons launcher panel on #/billing for unlocked add-ons
