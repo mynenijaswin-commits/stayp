@@ -1849,6 +1849,8 @@
   }
 
   // ---------- Stripe Test Payment Checkout Modal (All 5 Plans) ----------
+  const STRIPE_CUSTOMER_PORTAL_URL = 'https://billing.stripe.com/p/login/test_dRm3cvdg059S5Zg69BfAc00';
+
   const STRIPE_PAYMENT_LINKS = {
     professional: 'https://buy.stripe.com/test_14A6oH0te45ObjAbtVfAc03',
     enterprise: 'https://buy.stripe.com/test_bJedR90te45O9bsdC3fAc04',
@@ -2336,6 +2338,13 @@
       sBtn.textContent = 'Open Exec Stats';
       sBtn.addEventListener('click', openExecStats);
       bActions.appendChild(sBtn);
+      const portalBtn = document.createElement('a');
+      portalBtn.href = STRIPE_CUSTOMER_PORTAL_URL;
+      portalBtn.target = '_blank';
+      portalBtn.rel = 'noopener noreferrer';
+      portalBtn.className = 'sp-id-btn';
+      portalBtn.textContent = 'Manage / Cancel Plan →';
+      bActions.appendChild(portalBtn);
       banner.appendChild(bActions);
       section.appendChild(banner);
     }
