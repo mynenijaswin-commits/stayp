@@ -7947,6 +7947,138 @@
         } catch {}
       };
       setInterval(checkShifts, 15000);
+
+      // Inject Edit & Delete buttons on every Shift Schedule row inside #/staff
+      const findAllShiftStores = () => {
+        const out = [];
+        for (let i = 0; i < sessionStorage.length; i++) {
+          const key = sessionStorage.key(i);
+          if (!key || !key.startsWith('sp_sched_')) continue;
+          try {
+            const list = JSON.parse(sessionStorage.getItem(key) || '[]');
+            if (Array.isArray(list)) out.push({ key, list });
+          } catch {}
+        }
+        return out;
+      };
+
+      const openEditShiftModal = (storeKey, idx, sch) => {
+        const old = document.getElementById('sp-edit-shift-backdrop');
+        if (old) old.remove();
+
+        const backdrop = document.createElement('div');
+        backdrop.id = 'sp-edit-shift-backdrop';
+        backdrop.dataset.spInjected = '1';
+        backdrop.style.cssText = 'position:fixed;inset:0;z-index:99995;background:rgba(15,23,42,0.65);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;font-family:Inter,system-ui,sans-serif;';
+        backdrop.innerHTML = `
+          <div style="width:100%;max-width:400px;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 24px 64px rgba(15,23,42,.35);border:1px solid #e2e8f0;">
+            <div style="background:#0f172a;color:#fff;padding:16px 20px;display:flex;justify-content:space-between;align-items:center;">
+              <div style="font-size:15px;font-weight:800;">Edit Shift</div>
+              <button type="button" id="sp-es-close" style="background:rgba(255,255,255,.12);border:0;color:#fff;width:28px;height:28px;border-radius:8px;cursor:pointer;font-size:18px;line-height:1;">×</button>
+            </div>
+            <form id="sp-es-form" style="padding:18px 20px;display:flex;flex-direction:column;gap:12px;">
+              <div>
+                <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Shift Date</label>
+                <input id="sp-es-date" type="date" value="${String(sch.shiftDate || '').slice(0, 10)}" required style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:13.5px;" />
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <div>
+                  <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Start Time</label>
+                  <input id="sp-es-start" type="time" value="${String(sch.startTime || '08:00').slice(0, 5)}" required style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:13.5px;" />
+                </div>
+                <div>
+                  <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">End Time</label>
+                  <input id="sp-es-end" type="time" value="${String(sch.endTime || '16:00').slice(0, 5)}" required style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:13.5px;" />
+                </div>
+              </div>
+              <div>
+                <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Shift Label</label>
+                <input id="sp-es-label" type="text" value="${String(sch.shiftLabel || sch.shiftType || 'Shift').replace(/"/g, '&quot;')}" style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:13.5px;" />
+              </div>
+              <button type="submit" style="padding:10px 14px;border-radius:10px;border:0;background:#0f766e;color:#fff;font-size:14px;font-weight:700;cursor:pointer;">Save Shift</button>
+            </form>
+          </div>
+        `;
+        backdrop.querySelector('#sp-es-close').addEventListener('click', () => backdrop.remove());
+        backdrop.addEventListener('click', (e) => { if (e.target === backdrop) backdrop.remove(); });
+        backdrop.querySelector('#sp-es-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          try {
+            const list = JSON.parse(sessionStorage.getItem(storeKey) || '[]');
+            if (Array.isArray(list) && list[idx]) {
+              list[idx] = {
+                ...list[idx],
+                shiftDate: backdrop.querySelector('#sp-es-date').value,
+                startTime: backdrop.querySelector('#sp-es-start').value,
+                endTime: backdrop.querySelector('#sp-es-end').value,
+                shiftLabel: backdrop.querySelector('#sp-es-label').value,
+              };
+              sessionStorage.setItem(storeKey, JSON.stringify(list));
+            }
+          } catch {}
+          backdrop.remove();
+          showToastMessage('Shift updated! Reloading…');
+          setTimeout(() => window.location.reload(), 400);
+        });
+        document.body.appendChild(backdrop);
+      };
+
+      const injectShiftActions = () => {
+        if (!/^#\/staff/i.test(window.location.hash || '')) return;
+        const rows = document.querySelectorAll('tbody tr');
+        const stores = findAllShiftStores();
+        const flat = [];
+        for (const st of stores) {
+          st.list.forEach((item, idx) => flat.push({ storeKey: st.key, idx, item }));
+        }
+        if (flat.length === 0) return;
+
+        rows.forEach((row, rIdx) => {
+          if (row.querySelector('[data-sp-shift-actions]')) return;
+          const rowText = (row.innerText || row.textContent || '');
+          if (!/\d{2}:\d{2}/.test(rowText)) return;
+          const entry = flat[rIdx];
+          if (!entry) return;
+
+          const td = document.createElement('td');
+          td.dataset.spInjected = '1';
+          td.dataset.spShiftActions = '1';
+          td.style.cssText = 'padding:8px 10px;white-space:nowrap;display:flex;gap:6px;';
+
+          const editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.textContent = 'Edit';
+          editBtn.style.cssText = 'padding:4px 9px;border-radius:6px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-size:11.5px;font-weight:700;cursor:pointer;';
+          editBtn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            openEditShiftModal(entry.storeKey, entry.idx, entry.item);
+          });
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.textContent = 'Delete';
+          delBtn.style.cssText = 'padding:4px 9px;border-radius:6px;border:1px solid #fecaca;background:#fef2f2;color:#dc2626;font-size:11.5px;font-weight:700;cursor:pointer;';
+          delBtn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            if (!window.confirm('Delete this shift?')) return;
+            try {
+              const list = JSON.parse(sessionStorage.getItem(entry.storeKey) || '[]');
+              if (Array.isArray(list)) {
+                list.splice(entry.idx, 1);
+                sessionStorage.setItem(entry.storeKey, JSON.stringify(list));
+              }
+            } catch {}
+            row.remove();
+            showToastMessage('Shift deleted.');
+          });
+
+          td.appendChild(editBtn);
+          td.appendChild(delBtn);
+          row.appendChild(td);
+        });
+      };
+
+      setInterval(injectShiftActions, 1500);
     })();
 
     // Prevent white-screen crashes on #/tasks by showing a clean recovery panel if #root goes empty
