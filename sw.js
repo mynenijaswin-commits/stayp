@@ -1,8 +1,8 @@
-const CACHE_NAME = 'staypilot-pwa-v86';
+const CACHE_NAME = 'staypilot-pwa-v87';
 const PRECACHE_URLS = [
   './',
   './index.html',
-  './enhancements.js?v=20261230embh53',
+  './enhancements.js?v=20261230noinv54',
   './enhancements.css?v=20261229recovery',
   './manifest.webmanifest',
   './icon-192.png',
