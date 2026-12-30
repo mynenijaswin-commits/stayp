@@ -2010,28 +2010,15 @@
       return;
     }
 
-    // 2. If user already paid for this plan, switch back immediately (no re-charge)
-    if (paidPlans.includes(planKey)) {
-      try { localStorage.setItem('sp_active_plan', planKey); } catch {}
-      aiState.status = {
-        ...(aiState.status || { authenticated: !!getAuthToken() }),
-        planKey,
-        planName: meta.name,
-        statsTier: { starter: 0, professional: 1, enterprise: 2, scale: 3, sovereign: 4 }[planKey] ?? 0,
-      };
-      aiState.lastBadgePlan = planKey;
-      updateAiTriggerBadge(planKey);
-      syncPremiumPlanCards(planKey);
-      if (triggerBtn) triggerBtn.textContent = 'Active Plan ✓';
-      showToastMessage(`Switched back to your purchased ${meta.name} plan — reload the page to see your updated plan.`);
-      return;
-    }
-
-    // 3. Otherwise, redirect paid plans straight to real Stripe-hosted Test Payment Links
-    // so every test payment appears immediately in the Stripe Dashboard.
+    // 2. If user already has a paid plan and clicks a different paid plan,
+    // upgrade them with 40% off via Stripe promo code UPGRADE40 (old plan will be replaced on return).
     const paymentLink = STRIPE_PAYMENT_LINKS[planKey];
     if (paymentLink && planKey !== activePlan) {
-      window.location.href = paymentLink;
+      const isUpgradeFromPaid = activePlan && activePlan !== 'starter';
+      const targetUrl = isUpgradeFromPaid
+        ? `${paymentLink}?prefilled_promo_code=UPGRADE40`
+        : paymentLink;
+      window.location.href = targetUrl;
       return;
     }
 
@@ -6976,8 +6963,11 @@
         const planKey = String(params.get('plan') || '').toLowerCase();
         if (status === 'success' && STRIPE_PLANS_META[planKey]) {
           const meta = STRIPE_PLANS_META[planKey];
-          recordPaidPlan(planKey);
-          try { localStorage.setItem('sp_active_plan', planKey); } catch {}
+          // Replace the old plan with the newly purchased plan (user loses the old plan)
+          try {
+            localStorage.setItem('sp_paid_plans', JSON.stringify([planKey]));
+            localStorage.setItem('sp_active_plan', planKey);
+          } catch {}
           const applyActivePlan = () => {
             aiState.status = {
               ...(aiState.status || { authenticated: !!getAuthToken() }),
