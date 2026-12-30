@@ -7484,6 +7484,7 @@
         const ctx = getInputContext(el);
         if (/first\s*name|first_name|firstname/.test(ctx)) return 'First name';
         if (/last\s*name|last_name|lastname/.test(ctx)) return 'Last name';
+        if (/full\s*name|full_name|fullname|employee\s*name|staff\s*name/.test(ctx)) return 'Name';
         if (/nationality/.test(ctx)) return 'Nationality';
         return null;
       };
