@@ -7058,95 +7058,111 @@
       } catch {}
     })();
 
-    // Require valid 10-digit or Indian (+91 / 0 + [6-9]XXXXXXXXX) phone numbers
-    (function enforceTenDigitPhone() {
+    // Guest creation validation:
+    // - Phone: 10 digits, or Indian 0[6-9]XXXXXXXXX (11 digits) / +91[6-9]XXXXXXXXX (12 digits)
+    // - First Name, Last Name & Nationality: letters and spaces only
+    (function enforceGuestFieldValidation() {
+      const LETTERS_ONLY_RE = /^[A-Za-z\s]*$/;
+      const PHONE_MSG = 'Please enter a valid 10-digit phone number (or Indian +91 / 0 followed by 10 digits starting with 6-9).';
+
+      const getInputContext = (el) => {
+        if (!el || el.tagName !== 'INPUT') return '';
+        const parts = [
+          el.getAttribute('name') || '',
+          el.getAttribute('id') || '',
+          el.getAttribute('placeholder') || '',
+          el.getAttribute('aria-label') || '',
+        ];
+        if (el.id) {
+          const lbl = document.querySelector(`label[for="${CSS.escape(el.id)}"]`);
+          if (lbl) parts.push(lbl.innerText || lbl.textContent || '');
+        }
+        const wrapLbl = el.closest('label');
+        if (wrapLbl) parts.push(wrapLbl.innerText || wrapLbl.textContent || '');
+        const parent = el.parentElement;
+        if (parent) {
+          const siblingLbl = parent.querySelector('label');
+          if (siblingLbl) parts.push(siblingLbl.innerText || siblingLbl.textContent || '');
+        }
+        return parts.join(' ').toLowerCase();
+      };
+
       const isPhoneInput = (el) => {
         if (!el || el.tagName !== 'INPUT') return false;
         const type = (el.getAttribute('type') || '').toLowerCase();
-        const name = (el.getAttribute('name') || '').toLowerCase();
-        const id = (el.getAttribute('id') || '').toLowerCase();
-        const ph = (el.getAttribute('placeholder') || '').toLowerCase();
-        const aria = (el.getAttribute('aria-label') || '').toLowerCase();
-        return type === 'tel' || /phone|mobile|tel/.test(`${name} ${id} ${ph} ${aria}`);
+        return type === 'tel' || /phone|mobile|\btel\b|contact/.test(getInputContext(el));
       };
 
       const isValidPhone = (raw) => {
         const digits = String(raw || '').replace(/\D+/g, '');
-        // Standard 10-digit number
         if (digits.length === 10) return true;
-        // Indian mobile number with 0 prefix (0 + 6-9 + 9 digits)
         if (digits.length === 11 && /^0[6-9]\d{9}$/.test(digits)) return true;
-        // Indian mobile number with 91 country code (91 + 6-9 + 9 digits)
         if (digits.length === 12 && /^91[6-9]\d{9}$/.test(digits)) return true;
         return false;
       };
 
-      const PHONE_MSG = 'Please enter a valid 10-digit phone number (or Indian +91 / 0 followed by 10 digits starting with 6-9).';
+      const getAlphaLabel = (el) => {
+        if (!el || el.tagName !== 'INPUT') return null;
+        const ctx = getInputContext(el);
+        if (/first\s*name|first_name|firstname/.test(ctx)) return 'First name';
+        if (/last\s*name|last_name|lastname/.test(ctx)) return 'Last name';
+        if (/nationality/.test(ctx)) return 'Nationality';
+        return null;
+      };
 
-      document.addEventListener(
-        'input',
-        (ev) => {
-          const el = ev.target;
-          if (!isPhoneInput(el)) return;
-          if (isValidPhone(el.value)) {
-            el.setCustomValidity('');
-            el.style.borderColor = '';
-          } else {
-            el.setCustomValidity(PHONE_MSG);
+      const validateContainer = (container) => {
+        if (!container || !container.querySelectorAll) return true;
+        const inputs = container.querySelectorAll('input');
+        for (const el of inputs) {
+          const alphaLabel = getAlphaLabel(el);
+          if (alphaLabel) {
+            const val = el.value || '';
+            if (!LETTERS_ONLY_RE.test(val)) {
+              el.setCustomValidity(`${alphaLabel} can only contain letters and spaces.`);
+              el.style.borderColor = '#dc2626';
+              el.focus();
+              if (typeof el.reportValidity === 'function') el.reportValidity();
+              showToastMessage(`${alphaLabel} cannot contain numbers or special characters.`);
+              return false;
+            }
           }
-        },
-        true
-      );
-
-      document.addEventListener(
-        'submit',
-        (ev) => {
-          const form = ev.target;
-          if (!form || !form.querySelectorAll) return;
-          const inputs = form.querySelectorAll('input');
-          for (const el of inputs) {
-            if (!isPhoneInput(el)) continue;
-            if (!isValidPhone(el.value)) {
-              ev.preventDefault();
-              ev.stopPropagation();
-              if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+          if (isPhoneInput(el)) {
+            const val = el.value || '';
+            if (val.trim() !== '' && !isValidPhone(val)) {
               el.setCustomValidity(PHONE_MSG);
               el.style.borderColor = '#dc2626';
               el.focus();
               if (typeof el.reportValidity === 'function') el.reportValidity();
               showToastMessage(PHONE_MSG);
-              return;
+              return false;
             }
           }
-        },
-        true
-      );
-    })();
-
-    // Disallow numbers and special characters in First Name, Last Name & Nationality
-    (function enforceLettersOnlyFields() {
-      const LETTERS_ONLY_RE = /^[A-Za-z\s]*$/;
-      const getFieldLabel = (el) => {
-        if (!el || el.tagName !== 'INPUT') return null;
-        const meta = `${el.getAttribute('name') || ''} ${el.getAttribute('id') || ''} ${el.getAttribute('placeholder') || ''} ${el.getAttribute('aria-label') || ''}`.toLowerCase();
-        if (/first\s*name|first_name|firstname/.test(meta)) return 'First name';
-        if (/last\s*name|last_name|lastname/.test(meta)) return 'Last name';
-        if (/nationality/.test(meta)) return 'Nationality';
-        return null;
+        }
+        return true;
       };
 
       document.addEventListener(
         'input',
         (ev) => {
           const el = ev.target;
-          const label = getFieldLabel(el);
-          if (!label) return;
-          if (LETTERS_ONLY_RE.test(el.value || '')) {
-            el.setCustomValidity('');
-            el.style.borderColor = '';
-          } else {
-            el.setCustomValidity(`${label} can only contain letters and spaces.`);
-            el.style.borderColor = '#dc2626';
+          const alphaLabel = getAlphaLabel(el);
+          if (alphaLabel) {
+            if (LETTERS_ONLY_RE.test(el.value || '')) {
+              el.setCustomValidity('');
+              el.style.borderColor = '';
+            } else {
+              el.setCustomValidity(`${alphaLabel} can only contain letters and spaces.`);
+              el.style.borderColor = '#dc2626';
+            }
+          }
+          if (isPhoneInput(el)) {
+            if ((el.value || '').trim() === '' || isValidPhone(el.value)) {
+              el.setCustomValidity('');
+              el.style.borderColor = '';
+            } else {
+              el.setCustomValidity(PHONE_MSG);
+              el.style.borderColor = '#dc2626';
+            }
           }
         },
         true
@@ -7155,24 +7171,31 @@
       document.addEventListener(
         'submit',
         (ev) => {
-          const form = ev.target;
-          if (!form || !form.querySelectorAll) return;
-          const inputs = form.querySelectorAll('input');
-          for (const el of inputs) {
-            const label = getFieldLabel(el);
-            if (!label) continue;
-            const val = el.value || '';
-            if (!LETTERS_ONLY_RE.test(val)) {
-              ev.preventDefault();
-              ev.stopPropagation();
-              if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
-              el.setCustomValidity(`${label} can only contain letters and spaces.`);
-              el.style.borderColor = '#dc2626';
-              el.focus();
-              if (typeof el.reportValidity === 'function') el.reportValidity();
-              showToastMessage(`${label} cannot contain numbers or special characters.`);
-              return;
-            }
+          if (!validateContainer(ev.target)) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+          }
+        },
+        true
+      );
+
+      // Also catch React button clicks that don't fire a native submit event
+      document.addEventListener(
+        'click',
+        (ev) => {
+          if (!ev.target || typeof ev.target.closest !== 'function') return;
+          const btn = ev.target.closest('button');
+          if (!btn || btn.disabled) return;
+          const label = (btn.innerText || btn.textContent || '').trim();
+          const isGuestSubmit =
+            btn.type === 'submit' || /^(create|save|add|update)\s+guest/i.test(label);
+          if (!isGuestSubmit) return;
+          const container = btn.closest('form, [role="dialog"]') || document;
+          if (!validateContainer(container)) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
           }
         },
         true
