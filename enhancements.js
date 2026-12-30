@@ -7369,21 +7369,28 @@
             headers: {
               apikey: SB_KEY,
               Authorization: `Bearer ${token}`,
+              Prefer: 'return=representation',
             },
           });
           if (!delRes.ok) {
             showToastMessage('Could not delete guest (check permissions or active bookings).');
             return;
           }
+          const deletedRows = await delRes.json().catch(() => []);
+          if (!Array.isArray(deletedRows) || deletedRows.length === 0) {
+            showToastMessage('Guest could not be deleted (not found or blocked by permissions).');
+            return;
+          }
           // Close the View Profile modal cleanly (don't leave the dark backdrop behind)
-          const closeBtn = cardEl
-            ? cardEl.querySelector('button[aria-label*="close" i], button[title*="close" i], button:first-child')
+          const modalRoot = (cardEl && cardEl.closest('[role="dialog"], .fixed')) || cardEl;
+          const closeBtn = modalRoot
+            ? modalRoot.querySelector('button[aria-label*="close" i], button[title*="close" i]')
             : null;
           if (closeBtn) {
             try { closeBtn.click(); } catch {}
           }
           showToastMessage(`Deleted guest "${fullName}".`);
-          setTimeout(() => window.location.reload(), 600);
+          setTimeout(() => window.location.reload(), 500);
         } catch {
           showToastMessage('Network error while deleting guest.');
         }
@@ -7406,7 +7413,8 @@
           delBtn.addEventListener('click', (ev) => {
             ev.preventDefault();
             ev.stopPropagation();
-            deleteGuestFromSupabase(card.innerText || card.textContent || '', card);
+            const modalRoot = btn.closest('[role="dialog"], .fixed') || card;
+            deleteGuestFromSupabase(modalRoot.innerText || modalRoot.textContent || '', modalRoot);
           });
           btn.insertAdjacentElement('afterend', delBtn);
         }
