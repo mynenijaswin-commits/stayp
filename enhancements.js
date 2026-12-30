@@ -3605,17 +3605,37 @@
     document.body.appendChild(backdrop);
 
     const token = getAuthToken();
-    const buildClientQrFallback = () => {
+    const buildClientQrFallback = async () => {
+      const shortNum = String(guestInfo.id || Date.now()).slice(-6).toUpperCase();
+      const shortCode = `SP-${shortNum}`;
       const payload = JSON.stringify({
         type: 'staypilot_guest_pass',
         id: guestInfo.id || `guest_${Date.now()}`,
+        code: shortCode,
         name: fullName,
       });
-      const shortCode = String(guestInfo.id || Date.now()).slice(-6).toUpperCase();
+      const remoteUrl = `https://api.qrserver.com/v1/create-qr-code/?size=280x280&margin=8&data=${encodeURIComponent(payload)}`;
+      let qrDataUrl = remoteUrl;
+      try {
+        const imgRes = await fetch(remoteUrl);
+        if (imgRes.ok) {
+          const blob = await imgRes.blob();
+          qrDataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          });
+        }
+      } catch {
+        // Keep remoteUrl if blob fetch is blocked
+      }
       return {
         guest: { id: guestInfo.id, firstName: fullName, lastName: '' },
-        shortCode: `SP-${shortCode}`,
-        qrDataUrl: `https://api.qrserver.com/v1/create-qr-code/?size=280x280&margin=8&data=${encodeURIComponent(payload)}`,
+        shortCode,
+        passCode: shortCode,
+        orgName: 'StayPilot',
+        qrDataUrl,
       };
     };
 
