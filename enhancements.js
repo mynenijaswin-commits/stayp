@@ -7503,6 +7503,123 @@
       setInterval(injectDeleteButtons, 1200);
     })();
 
+    // Show a working Active Add-Ons launcher panel on #/billing for unlocked add-ons
+    (function renderActiveAddOnsHub() {
+      const ADDON_FEATURES = {
+        ao_ota: {
+          name: 'Multi-Channel iCal Sync Pack',
+          desc: 'Sync Booking.com, Airbnb, Expedia, Vrbo & Hostelworld calendars.',
+          cta: 'Open Properties & Channels',
+          action: () => { window.location.hash = '#/properties'; },
+        },
+        ao_rep: {
+          name: 'Executive Report Pack',
+          desc: 'Weekly & monthly PDF/CSV investor summaries & GOPPAR benchmarks.',
+          cta: 'Open Exec Stats & Reports',
+          action: () => {
+            if (typeof openExecStats === 'function') openExecStats();
+            else window.location.hash = '#/analytics';
+          },
+        },
+        ao_mkt: {
+          name: 'Growth Marketing Suite',
+          desc: 'Seasonal campaigns, abandoned-booking recovery & loyalty offers.',
+          cta: 'Open Marketing',
+          action: () => { window.location.hash = '#/marketing'; },
+        },
+        ao_web: {
+          name: 'Direct Booking Site Pro',
+          desc: 'Custom branding, hero gallery, promo codes & 0% commission widget.',
+          cta: 'Open Site Settings',
+          action: () => { window.location.hash = '#/settings'; },
+        },
+        ao_slot: {
+          name: 'Additional Property Slot (+1)',
+          desc: 'Add an extra active property with full analytics & housekeeping.',
+          cta: 'Add / Manage Property',
+          action: () => { window.location.hash = '#/properties'; },
+        },
+      };
+
+      const SB_URL = 'https://tpvnrvqjuawsmufxxzwk.supabase.co';
+      const SB_KEY = 'sb_publishable_Ar5pKq2Sc9Ov6uvNBctweQ_J48-hdmV';
+      let lastKey = '';
+
+      const loadAndRender = async () => {
+        if (!/^#\/billing/i.test(window.location.hash || '')) {
+          const old = document.getElementById('sp-active-addons-hub');
+          if (old) old.remove();
+          lastKey = '';
+          return;
+        }
+        const token = getAuthToken();
+        if (!token) return;
+        try {
+          const res = await fetch(`${SB_URL}/rest/v1/organizations?select=active_add_ons`, {
+            headers: { apikey: SB_KEY, Authorization: `Bearer ${token}` },
+          });
+          if (!res.ok) return;
+          const orgs = await res.json().catch(() => []);
+          const list = Array.isArray(orgs) && orgs[0] && Array.isArray(orgs[0].active_add_ons)
+            ? orgs[0].active_add_ons.filter((id) => ADDON_FEATURES[id])
+            : [];
+          const key = list.slice().sort().join(',');
+          if (key === lastKey && document.getElementById('sp-active-addons-hub')) return;
+          lastKey = key;
+
+          const existing = document.getElementById('sp-active-addons-hub');
+          if (existing) existing.remove();
+          if (list.length === 0) return;
+
+          const root = document.querySelector('#root main') || document.querySelector('#root');
+          if (!root) return;
+
+          const box = document.createElement('div');
+          box.id = 'sp-active-addons-hub';
+          box.dataset.spInjected = '1';
+          box.style.cssText = 'margin:16px 0;padding:16px;border-radius:14px;border:1px solid #bbf7d0;background:#f0fdf4;font-family:Inter,system-ui,sans-serif;';
+
+          const heading = document.createElement('div');
+          heading.style.cssText = 'font-size:14px;font-weight:700;color:#166534;margin-bottom:10px;';
+          heading.textContent = `Active Add-Ons (${list.length}) — Ready to Use`;
+          box.appendChild(heading);
+
+          const grid = document.createElement('div');
+          grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;';
+
+          for (const id of list) {
+            const info = ADDON_FEATURES[id];
+            const card = document.createElement('div');
+            card.style.cssText = 'background:#fff;border:1px solid #dcfce7;border-radius:10px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;gap:8px;';
+
+            const title = document.createElement('div');
+            title.style.cssText = 'font-size:13px;font-weight:700;color:#0f172a;';
+            title.textContent = info.name;
+            card.appendChild(title);
+
+            const desc = document.createElement('div');
+            desc.style.cssText = 'font-size:12px;color:#475569;line-height:1.4;';
+            desc.textContent = info.desc;
+            card.appendChild(desc);
+
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.style.cssText = 'padding:7px 10px;border-radius:8px;border:0;background:#166534;color:#fff;font-size:12px;font-weight:600;cursor:pointer;';
+            btn.textContent = `${info.cta} →`;
+            btn.addEventListener('click', info.action);
+            card.appendChild(btn);
+
+            grid.appendChild(card);
+          }
+
+          box.appendChild(grid);
+          root.prepend(box);
+        } catch {}
+      };
+
+      setInterval(loadAndRender, 2000);
+    })();
+
     // Replace confusing raw JWT expiration error messages with a clear human message
     (function humanizeJwtErrors() {
       const replaceJwtText = () => {
