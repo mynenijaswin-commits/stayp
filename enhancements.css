@@ -7202,6 +7202,31 @@ html[data-sp-layout="mobile"] #root header.h-16 a {
   display: none !important;
 }
 
+/* On mobile/tablet widths, always collapse the desktop sidebar into the hamburger menu
+   even if an older "computer" layout preference was saved in localStorage. */
+@media (max-width: 1023px) {
+  #root aside.hidden.lg\:block {
+    display: none !important;
+  }
+
+  #root header button.lg\:hidden {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    min-width: 40px;
+    min-height: 40px;
+    flex-shrink: 0 !important;
+  }
+
+  #root > div,
+  #root .flex-1,
+  #root main {
+    min-width: 0 !important;
+    max-width: 100vw !important;
+    width: 100% !important;
+  }
+}
+
 
 
 
