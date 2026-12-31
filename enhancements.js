@@ -2460,8 +2460,23 @@
       portalBtn.target = '_blank';
       portalBtn.rel = 'noopener noreferrer';
       portalBtn.className = 'sp-id-btn';
-      portalBtn.textContent = 'Manage / Cancel Plan →';
+      portalBtn.textContent = 'Manage / Cancel in Stripe →';
       bActions.appendChild(portalBtn);
+
+      const cancelSubBtn = document.createElement('button');
+      cancelSubBtn.type = 'button';
+      cancelSubBtn.className = 'sp-id-btn';
+      cancelSubBtn.style.cssText = 'border:1px solid #fecaca;background:#fef2f2;color:#dc2626;font-weight:700;';
+      cancelSubBtn.textContent = 'Cancel Subscription';
+      cancelSubBtn.addEventListener('click', () => {
+        const cur = getActiveSavedPlan();
+        if (cur === 'starter') {
+          showToastMessage('You are already on the free Starter plan.');
+          return;
+        }
+        openStripeTestCheckout('starter', cancelSubBtn);
+      });
+      bActions.appendChild(cancelSubBtn);
       banner.appendChild(bActions);
       section.appendChild(banner);
     }
