@@ -2468,7 +2468,7 @@
       bActions.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;';
       const upgradeNote = document.createElement('div');
       upgradeNote.style.cssText = 'width:100%;font-size:12px;color:#475569;margin-top:4px;';
-      upgradeNote.textContent = "Note: You can't switch between plans for free after purchasing — upgrading to a higher plan automatically gives you 40% off forever.";
+      upgradeNote.textContent = "Note: One-time lifetime purchase — upgrading to a higher plan gives you 40% off. No-Refund Policy: All sales are final and non-refundable.";
       banner.appendChild(upgradeNote);
       const sBtn = document.createElement('button');
       sBtn.type = 'button';
@@ -2476,28 +2476,6 @@
       sBtn.textContent = 'Open Exec Stats';
       sBtn.addEventListener('click', openExecStats);
       bActions.appendChild(sBtn);
-      const portalBtn = document.createElement('a');
-      portalBtn.href = STRIPE_CUSTOMER_PORTAL_URL;
-      portalBtn.target = '_blank';
-      portalBtn.rel = 'noopener noreferrer';
-      portalBtn.className = 'sp-id-btn';
-      portalBtn.textContent = 'Manage / Cancel in Stripe →';
-      bActions.appendChild(portalBtn);
-
-      const cancelSubBtn = document.createElement('button');
-      cancelSubBtn.type = 'button';
-      cancelSubBtn.className = 'sp-id-btn';
-      cancelSubBtn.style.cssText = 'border:1px solid #fecaca;background:#fef2f2;color:#dc2626;font-weight:700;';
-      cancelSubBtn.textContent = 'Cancel Subscription';
-      cancelSubBtn.addEventListener('click', () => {
-        const cur = getActiveSavedPlan();
-        if (cur === 'starter') {
-          showToastMessage('You are already on the free Starter plan.');
-          return;
-        }
-        openStripeTestCheckout('starter', cancelSubBtn);
-      });
-      bActions.appendChild(cancelSubBtn);
       banner.appendChild(bActions);
       section.appendChild(banner);
     }
@@ -7555,18 +7533,58 @@
           setTimeout(applyActivePlan, 3000);
           showToastMessage(`Payment succeeded! You are now on the ${meta.name} plan — reload the page to see your updated plan.`);
 
-          // Also attempt to persist via backend if available & authenticated
-          const token = getAuthToken();
-          if (token) {
-            fetch('/api/plans/switch', {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${token}`,
-              },
-              body: JSON.stringify({ planKey }),
-            }).catch(() => {});
-          }
+          // Immediately persist the plan entitlement to Supabase so all features unlock right away
+          const entitlementKey = (planKey === 'scale' || planKey === 'sovereign') ? 'enterprise' : planKey;
+          (async () => {
+            const SB_URL = 'https://tpvnrvqjuawsmufxxzwk.supabase.co';
+            const SB_KEY = 'sb_publishable_Ar5pKq2Sc9Ov6uvNBctweQ_J48-hdmV';
+            let token = getAuthToken();
+            if (!token) return;
+            const savePlan = async (tok) => {
+              const listRes = await fetch(`${SB_URL}/rest/v1/organizations?select=id`, {
+                headers: { apikey: SB_KEY, Authorization: `Bearer ${tok}` },
+              });
+              if (listRes.status === 401) return { status: 401 };
+              const orgs = listRes.ok ? await listRes.json().catch(() => []) : [];
+              if (!Array.isArray(orgs) || !orgs[0]) return { status: 404 };
+              const patchRes = await fetch(`${SB_URL}/rest/v1/organizations?id=eq.${encodeURIComponent(orgs[0].id)}`, {
+                method: 'PATCH',
+                headers: {
+                  apikey: SB_KEY,
+                  Authorization: `Bearer ${tok}`,
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ plan_key: entitlementKey }),
+              });
+              return { status: patchRes.status, ok: patchRes.ok };
+            };
+            try {
+              let r = await savePlan(token);
+              if (r.status === 401) {
+                const rt = localStorage.getItem('staypilot_refresh_token');
+                if (rt) {
+                  const refRes = await fetch(`${SB_URL}/auth/v1/token?grant_type=refresh_token`, {
+                    method: 'POST',
+                    headers: { apikey: SB_KEY, 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ refresh_token: rt }),
+                  });
+                  if (refRes.ok) {
+                    const refData = await refRes.json().catch(() => null);
+                    if (refData && refData.access_token) {
+                      token = refData.access_token;
+                      localStorage.setItem('staypilot_token', token);
+                      if (refData.refresh_token) localStorage.setItem('staypilot_refresh_token', refData.refresh_token);
+                      r = await savePlan(token);
+                    }
+                  }
+                }
+              }
+              if (r && r.ok) {
+                showToastMessage(`${meta.name} unlocked! Reloading…`);
+                setTimeout(() => window.location.reload(), 600);
+              }
+            } catch {}
+          })();
 
           // Clean up query params while keeping the hash route (#/billing)
           const cleanUrl = `${window.location.pathname}${window.location.hash || '#/billing'}`;
