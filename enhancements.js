@@ -2064,12 +2064,51 @@
       return;
     }
 
-    // 2. Paid plans always use the real Stripe-hosted Test Payment Link
-    // (never fall through to the old simulated modal).
+    // 2. If user already bought this paid plan, switch between owned plans immediately with no charge.
+    // Otherwise redirect to the real Stripe-hosted Test Payment Link.
     const paymentLink = STRIPE_PAYMENT_LINKS[planKey];
     if (paymentLink) {
       if (planKey === activePlan) {
         showToastMessage(`You are already on the ${meta.name} plan.`);
+        return;
+      }
+      if (paidPlans.includes(planKey)) {
+        try { localStorage.setItem('sp_active_plan', planKey); } catch {}
+        aiState.status = {
+          ...(aiState.status || { authenticated: !!getAuthToken() }),
+          planKey,
+          planName: meta.name,
+          statsTier: { starter: 0, professional: 1, enterprise: 2, scale: 3, sovereign: 4 }[planKey] ?? 0,
+        };
+        aiState.lastBadgePlan = planKey;
+        updateAiTriggerBadge(planKey);
+        syncPremiumPlanCards(planKey);
+
+        const entitlementKey = (planKey === 'scale' || planKey === 'sovereign') ? 'enterprise' : planKey;
+        const token = getAuthToken();
+        if (token) {
+          const SB_URL = 'https://tpvnrvqjuawsmufxxzwk.supabase.co';
+          const SB_KEY = 'sb_publishable_Ar5pKq2Sc9Ov6uvNBctweQ_J48-hdmV';
+          try {
+            const listRes = await fetch(`${SB_URL}/rest/v1/organizations?select=id`, {
+              headers: { apikey: SB_KEY, Authorization: `Bearer ${token}` },
+            });
+            const orgs = listRes.ok ? await listRes.json().catch(() => []) : [];
+            if (Array.isArray(orgs) && orgs[0]) {
+              await fetch(`${SB_URL}/rest/v1/organizations?id=eq.${encodeURIComponent(orgs[0].id)}`, {
+                method: 'PATCH',
+                headers: {
+                  apikey: SB_KEY,
+                  Authorization: `Bearer ${token}`,
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ plan_key: entitlementKey }),
+              });
+            }
+          } catch {}
+        }
+        showToastMessage(`Switched to your owned ${meta.name} plan (no charge). Reloading…`);
+        setTimeout(() => window.location.reload(), 500);
         return;
       }
       const PLAN_RANK = { starter: 0, professional: 1, enterprise: 2, scale: 3, sovereign: 4 };
@@ -2078,7 +2117,7 @@
         activePlan !== 'starter' &&
         (PLAN_RANK[planKey] ?? 0) > (PLAN_RANK[activePlan] ?? 0);
       if (isUpgradeFromPaid) {
-        showToastMessage(`You can't switch between plans for free — upgrading to ${meta.name} gives you 40% off forever!`);
+        showToastMessage(`Upgrading to ${meta.name} — 40% off forever applied!`);
       }
       const queryParams = [];
       if (isUpgradeFromPaid) queryParams.push('prefilled_promo_code=UPGRADE40F');
@@ -7457,9 +7496,9 @@
             });
             localStorage.setItem('sp_billing_history', JSON.stringify(list.slice(0, 500)));
           } catch {}
-          // Replace the old plan with the newly purchased plan (user loses the old plan)
+          // Keep all purchased plans so the user can switch between owned plans for free
           try {
-            localStorage.setItem('sp_paid_plans', JSON.stringify([planKey]));
+            recordPaidPlan(planKey);
             localStorage.setItem('sp_active_plan', planKey);
           } catch {}
           const applyActivePlan = () => {
