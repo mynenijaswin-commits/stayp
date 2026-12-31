@@ -1859,11 +1859,11 @@
   };
 
   const STRIPE_ADDON_LINKS = {
-    ota_channel_pack: { name: 'Multi-Channel iCal Sync Pack', url: 'https://buy.stripe.com/test_dRmeVda3O8m40EW2XpfAc07' },
-    advanced_reports_pack: { name: 'Executive Report Pack', url: 'https://buy.stripe.com/test_4gMfZhfo86dW2N4fKbfAc08' },
-    marketing_suite: { name: 'Growth Marketing Suite', url: 'https://buy.stripe.com/test_4gM5kDek4fOwfzQ0PhfAc09' },
-    website_builder_pro: { name: 'Direct Booking Site Pro', url: 'https://buy.stripe.com/test_dRm6oH0te9q8gDU9lNfAc0a' },
-    extra_property_slot: { name: 'Additional Property Slot (+1)', url: 'https://buy.stripe.com/test_aFafZhgsceKsbjAfKbfAc0b' },
+    ota_channel_pack: { name: 'Multi-Channel iCal Sync Pack', url: 'https://buy.stripe.com/test_28E5kDb7S0TCfzQ7dFfAc0k' },
+    advanced_reports_pack: { name: 'Executive Report Pack', url: 'https://buy.stripe.com/test_fZu5kD4JufOw0EWbtVfAc0l' },
+    marketing_suite: { name: 'Growth Marketing Suite', url: 'https://buy.stripe.com/test_fZu5kDfo87i087o1TlfAc0m' },
+    website_builder_pro: { name: 'Direct Booking Site Pro', url: 'https://buy.stripe.com/test_4gM00jb7S8m4afwcxZfAc0n' },
+    extra_property_slot: { name: 'Additional Property Slot (+1)', url: 'https://buy.stripe.com/test_28E5kDcbWfOw4Vc7dFfAc0o' },
   };
 
   function getPaidPlans() {
@@ -7405,11 +7405,11 @@
           const addon = STRIPE_ADDON_LINKS[addonKey];
           const addonId = ADDON_KEY_TO_ID[addonKey];
           const addonPrices = {
-            ota_channel_pack: 6,
-            advanced_reports_pack: 8,
-            marketing_suite: 9,
-            website_builder_pro: 7,
-            extra_property_slot: 8,
+            ota_channel_pack: 19,
+            advanced_reports_pack: 29,
+            marketing_suite: 35,
+            website_builder_pro: 24,
+            extra_property_slot: 29,
           };
           try {
             const arr = JSON.parse(localStorage.getItem('sp_billing_history') || '[]');
@@ -9028,11 +9028,11 @@
       const HISTORY_KEY = 'sp_billing_history';
       const PLAN_PRICES = { starter: 0, professional: 56, enterprise: 149, scale: 499, sovereign: 1000 };
       const ADDON_PRICES = {
-        ota_channel_pack: { name: 'Multi-Channel iCal Sync Pack', price: 6 },
-        advanced_reports_pack: { name: 'Executive Report Pack', price: 8 },
-        marketing_suite: { name: 'Growth Marketing Suite', price: 9 },
-        website_builder_pro: { name: 'Direct Booking Site Pro', price: 7 },
-        extra_property_slot: { name: 'Additional Property Slot (+1)', price: 8 },
+        ota_channel_pack: { name: 'Multi-Channel iCal Sync Pack', price: 19 },
+        advanced_reports_pack: { name: 'Executive Report Pack', price: 29 },
+        marketing_suite: { name: 'Growth Marketing Suite', price: 35 },
+        website_builder_pro: { name: 'Direct Booking Site Pro', price: 24 },
+        extra_property_slot: { name: 'Additional Property Slot (+1)', price: 29 },
       };
 
       const readHistory = () => {
