@@ -1824,7 +1824,7 @@
         banner.hidden = false;
         const text = banner.querySelector('[data-sp-banner-text]');
         if (text) {
-          text.textContent = `Active Plan: ${meta.name} (${meta.price}/mo) — ${meta.meta}.`;
+          text.textContent = `Active Plan: ${meta.name} (${meta.price} one-time) — ${meta.meta}.`;
         }
       } else {
         banner.hidden = true;
