@@ -2009,6 +2009,86 @@
     if (existing) existing.remove();
   }
 
+  function spConfirmDialog({ title, message, confirmText = 'Continue', cancelText = 'Cancel', danger = false, linkUrl = '' }) {
+    return new Promise((resolve) => {
+      const old = document.getElementById('sp-confirm-backdrop');
+      if (old) old.remove();
+
+      const esc = (v) =>
+        String(v ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+
+      const backdrop = document.createElement('div');
+      backdrop.id = 'sp-confirm-backdrop';
+      backdrop.dataset.spInjected = '1';
+      backdrop.style.cssText = 'position:fixed;inset:0;z-index:100030;background:rgba(15,23,42,0.68);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;font-family:Inter,system-ui,sans-serif;';
+
+      const confirmStyle = `padding:9px 16px;border-radius:8px;border:0;background:${danger ? '#dc2626' : '#0f766e'};color:#fff;font-size:13px;font-weight:700;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;`;
+      const copyBtnHtml = linkUrl
+        ? '<button type="button" id="sp-cf-copy" style="padding:9px 12px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#334155;font-size:12.5px;font-weight:600;cursor:pointer;">Copy Link</button>'
+        : '';
+      const confirmControlHtml = linkUrl
+        ? `<a id="sp-cf-ok" href="${esc(linkUrl)}" target="_blank" rel="noopener noreferrer" style="${confirmStyle}">${esc(confirmText)}</a>`
+        : `<button type="button" id="sp-cf-ok" style="${confirmStyle}">${esc(confirmText)}</button>`;
+
+      backdrop.innerHTML = `
+        <div role="alertdialog" aria-modal="true" style="width:100%;max-width:440px;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 24px 64px rgba(15,23,42,.38);border:1px solid #e2e8f0;">
+          <div style="padding:20px 22px 14px 22px;">
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;">
+              <div>
+                <h3 style="margin:0;font-size:16.5px;font-weight:800;color:#0f172a;">${esc(title || 'Please Confirm')}</h3>
+                <p style="margin:8px 0 0 0;font-size:13.5px;line-height:1.5;color:#475569;white-space:pre-line;">${esc(message)}</p>
+              </div>
+              <button type="button" id="sp-cf-close" aria-label="Close" style="background:#f1f5f9;border:0;color:#475569;width:28px;height:28px;border-radius:8px;cursor:pointer;font-size:18px;line-height:1;flex-shrink:0;">×</button>
+            </div>
+            ${linkUrl ? '<p style="margin:10px 0 0 0;font-size:11.5px;color:#64748b;">Opens securely in a new browser tab.</p>' : ''}
+          </div>
+          <div style="padding:12px 22px 18px 22px;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;background:#f8fafc;border-top:1px solid #e2e8f0;">
+            <button type="button" id="sp-cf-cancel" style="padding:9px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#334155;font-size:13px;font-weight:600;cursor:pointer;">${esc(cancelText)}</button>
+            ${copyBtnHtml}
+            ${confirmControlHtml}
+          </div>
+        </div>
+      `;
+
+      let settled = false;
+      const done = (val) => {
+        if (settled) return;
+        settled = true;
+        document.removeEventListener('keydown', onEsc);
+        backdrop.remove();
+        resolve(val);
+      };
+      const onEsc = (e) => { if (e.key === 'Escape') done(false); };
+      document.addEventListener('keydown', onEsc);
+      backdrop.querySelector('#sp-cf-close').addEventListener('click', () => done(false));
+      backdrop.querySelector('#sp-cf-cancel').addEventListener('click', () => done(false));
+      backdrop.addEventListener('click', (e) => { if (e.target === backdrop) done(false); });
+      backdrop.querySelector('#sp-cf-ok').addEventListener('click', () => {
+        if (linkUrl) {
+          setTimeout(() => done(true), 60);
+        } else {
+          done(true);
+        }
+      });
+      const copyBtn = backdrop.querySelector('#sp-cf-copy');
+      if (copyBtn && linkUrl) {
+        copyBtn.addEventListener('click', () => {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(linkUrl).then(() => showToastMessage('Stripe link copied to clipboard!')).catch(() => showToastMessage(linkUrl));
+          } else {
+            showToastMessage('Copy link: ' + linkUrl);
+          }
+        });
+      }
+      document.body.appendChild(backdrop);
+    });
+  }
+
   async function openStripeTestCheckout(planKey, triggerBtn) {
     const activePlan = getActiveSavedPlan();
     const paidPlans = getPaidPlans();
@@ -2020,7 +2100,13 @@
         showToastMessage('You are already on the Starter (Free) plan.');
         return;
       }
-      if (!window.confirm('Downgrade to the free Starter plan? You will lose your current paid plan features (existing data is kept).')) {
+      const okDown = await spConfirmDialog({
+        title: 'Downgrade to Starter (Free)?',
+        message: 'You will lose your current paid plan features. Your existing property data is kept.',
+        confirmText: 'Downgrade Plan',
+        danger: true,
+      });
+      if (!okDown) {
         return;
       }
       try {
@@ -2140,9 +2226,6 @@
       if (isUpgradeFromPaid) {
         showToastMessage(`Upgrading to ${meta.name} — 40% off forever applied!`);
       }
-      if (!window.confirm(`Purchase the ${meta.name} Plan?\n\nIMPORTANT: All sales are final — NO REFUNDS. Continue to Stripe checkout?`)) {
-        return;
-      }
       const queryParams = [];
       if (isUpgradeFromPaid) queryParams.push('prefilled_promo_code=UPGRADE40F');
       try {
@@ -2157,7 +2240,13 @@
       const targetUrl = queryParams.length > 0
         ? `${paymentLink}?${queryParams.join('&')}`
         : paymentLink;
-      window.location.href = targetUrl;
+      const confirmed = await spConfirmDialog({
+        title: `Continue to Stripe — ${meta.name}`,
+        message: `Subscribe to the ${meta.name} Plan?\n\nYou can cancel or unsubscribe anytime from your billing settings or the Stripe Customer Portal to stop future charges.${isUpgradeFromPaid ? '\n\n40% off forever upgrade code will be prefilled.' : ''}`,
+        confirmText: 'Open Stripe Checkout →',
+        linkUrl: targetUrl,
+      });
+      if (!confirmed) return;
       return;
     }
 
@@ -2499,7 +2588,14 @@
           showToastMessage('You are already on the free Starter plan.');
           return;
         }
-        if (!window.confirm('Open the Stripe cancellation page to cancel your membership? Your StayPilot account will also be switched back to the free Starter plan.')) {
+        const okCancel = await spConfirmDialog({
+          title: 'Cancel Membership?',
+          message: 'Open the Stripe cancellation page to cancel your membership? Your StayPilot account will also be switched back to the free Starter plan.',
+          confirmText: 'Open Stripe Portal →',
+          danger: true,
+          linkUrl: STRIPE_CUSTOMER_PORTAL_URL,
+        });
+        if (!okCancel) {
           return;
         }
         try {
@@ -2528,7 +2624,7 @@
             }
           } catch {}
         }
-        window.location.href = STRIPE_CUSTOMER_PORTAL_URL;
+        showToastMessage('Switched back to Starter plan — complete cancellation in the Stripe tab.');
       });
       bActions.appendChild(cancelSubBtn);
       banner.appendChild(bActions);
@@ -7851,10 +7947,219 @@
       );
     })();
 
-    // Add Delete button on every guest card on #/guests (deletes directly from Supabase)
+    // Add Delete button on every guest card / profile modal on #/guests (deletes directly from Supabase)
     (function enableGuestDeletion() {
       const SB_URL = 'https://tpvnrvqjuawsmufxxzwk.supabase.co';
       const SB_KEY = 'sb_publishable_Ar5pKq2Sc9Ov6uvNBctweQ_J48-hdmV';
+
+      const escHtml = (val) =>
+        String(val ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+
+      const closeGuestProfileModal = (modalRoot) => {
+        if (!modalRoot) return;
+        const closeBtn = modalRoot.querySelector('button[aria-label*="close" i], button[title*="close" i]');
+        if (closeBtn) {
+          try { closeBtn.click(); } catch {}
+        }
+      };
+
+      const releaseOccupiedUnitsForBookings = async (bookings, hdrs) => {
+        if (!Array.isArray(bookings)) return;
+        const ops = [];
+        for (const b of bookings) {
+          if (b.status !== 'checked_in') continue;
+          if (b.bed_id) {
+            ops.push(
+              fetch(`${SB_URL}/rest/v1/beds?id=eq.${encodeURIComponent(b.bed_id)}`, {
+                method: 'PATCH',
+                headers: { ...hdrs, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: 'available' }),
+              }).catch(() => null)
+            );
+            if (b.room_id) {
+              ops.push(
+                fetch(`${SB_URL}/rest/v1/rooms?id=eq.${encodeURIComponent(b.room_id)}&select=status`, { headers: hdrs })
+                  .then((r) => (r.ok ? r.json() : []))
+                  .then((rows) => {
+                    if (Array.isArray(rows) && rows[0] && rows[0].status === 'occupied') {
+                      return fetch(`${SB_URL}/rest/v1/rooms?id=eq.${encodeURIComponent(b.room_id)}`, {
+                        method: 'PATCH',
+                        headers: { ...hdrs, 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ status: 'available' }),
+                      }).catch(() => null);
+                    }
+                    return null;
+                  })
+                  .catch(() => null)
+              );
+            }
+          } else if (b.room_id) {
+            ops.push(
+              fetch(`${SB_URL}/rest/v1/rooms?id=eq.${encodeURIComponent(b.room_id)}`, {
+                method: 'PATCH',
+                headers: { ...hdrs, 'Content-Type': 'application/json' },
+                body: JSON.stringify({ status: 'available' }),
+              }).catch(() => null)
+            );
+          }
+        }
+        if (ops.length) await Promise.all(ops);
+      };
+
+      const showDeleteGuestConfirmModal = (guest, token, modalRoot) => {
+        const old = document.getElementById('sp-delete-guest-backdrop');
+        if (old) old.remove();
+
+        const fullName = `${guest.first_name || ''} ${guest.last_name || ''}`.trim() || 'this guest';
+        const subParts = [guest.email, guest.phone].filter(Boolean);
+
+        const backdrop = document.createElement('div');
+        backdrop.id = 'sp-delete-guest-backdrop';
+        backdrop.dataset.spInjected = '1';
+        backdrop.style.cssText = 'position:fixed;inset:0;z-index:100020;background:rgba(15,23,42,0.68);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;font-family:Inter,system-ui,sans-serif;';
+
+        backdrop.innerHTML = `
+          <div role="alertdialog" aria-modal="true" style="width:100%;max-width:420px;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 24px 64px rgba(15,23,42,.38);border:1px solid #e2e8f0;">
+            <div style="padding:20px 22px 14px 22px;">
+              <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;">
+                <div>
+                  <h3 style="margin:0;font-size:17px;font-weight:800;color:#0f172a;">Delete Guest?</h3>
+                  <p style="margin:6px 0 0 0;font-size:13.5px;line-height:1.5;color:#475569;">
+                    Permanently delete <strong style="color:#0f172a;">${escHtml(fullName)}</strong>${subParts.length ? ` (${escHtml(subParts.join(' · '))})` : ''}? This action cannot be undone.
+                  </p>
+                </div>
+                <button type="button" id="sp-dg-close" aria-label="Close" style="background:#f1f5f9;border:0;color:#475569;width:28px;height:28px;border-radius:8px;cursor:pointer;font-size:18px;line-height:1;flex-shrink:0;">×</button>
+              </div>
+              <div id="sp-dg-error" style="display:none;margin-top:12px;padding:10px 12px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;font-size:12.5px;line-height:1.45;"></div>
+            </div>
+            <div style="padding:12px 22px 18px 22px;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;background:#f8fafc;border-top:1px solid #e2e8f0;">
+              <button type="button" id="sp-dg-cancel" style="padding:8px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#fff;color:#334155;font-size:13px;font-weight:600;cursor:pointer;">Cancel</button>
+              <button type="button" id="sp-dg-force" style="display:none;padding:8px 14px;border-radius:8px;border:0;background:#991b1b;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">Delete Guest &amp; Bookings</button>
+              <button type="button" id="sp-dg-confirm" style="padding:8px 16px;border-radius:8px;border:0;background:#dc2626;color:#fff;font-size:13px;font-weight:700;cursor:pointer;">Delete Guest</button>
+            </div>
+          </div>
+        `;
+
+        const errEl = backdrop.querySelector('#sp-dg-error');
+        const confirmBtn = backdrop.querySelector('#sp-dg-confirm');
+        const forceBtn = backdrop.querySelector('#sp-dg-force');
+        const cancelBtn = backdrop.querySelector('#sp-dg-cancel');
+        const closeBtn = backdrop.querySelector('#sp-dg-close');
+
+        const onEsc = (e) => {
+          if (e.key === 'Escape') dismiss();
+        };
+        const dismiss = () => {
+          document.removeEventListener('keydown', onEsc);
+          backdrop.remove();
+        };
+        document.addEventListener('keydown', onEsc);
+        closeBtn.addEventListener('click', dismiss);
+        cancelBtn.addEventListener('click', dismiss);
+        backdrop.addEventListener('click', (e) => {
+          if (e.target === backdrop) dismiss();
+        });
+
+        const showError = (msg, allowForce = false) => {
+          errEl.style.display = 'block';
+          errEl.textContent = msg;
+          confirmBtn.disabled = false;
+          confirmBtn.textContent = 'Delete Guest';
+          forceBtn.disabled = false;
+          forceBtn.textContent = 'Delete Guest & Bookings';
+          forceBtn.style.display = allowForce ? 'inline-block' : 'none';
+          if (allowForce) confirmBtn.style.display = 'none';
+        };
+
+        const runDelete = async (removeLinkedBookings) => {
+          errEl.style.display = 'none';
+          confirmBtn.disabled = true;
+          confirmBtn.textContent = 'Deleting…';
+          forceBtn.disabled = true;
+          forceBtn.textContent = 'Deleting…';
+
+          const hdrs = {
+            apikey: SB_KEY,
+            Authorization: `Bearer ${token}`,
+            Prefer: 'return=representation',
+          };
+
+          try {
+            if (removeLinkedBookings) {
+              const bkRes = await fetch(
+                `${SB_URL}/rest/v1/bookings?guest_id=eq.${encodeURIComponent(guest.id)}&select=id,room_id,bed_id,status`,
+                { headers: { apikey: SB_KEY, Authorization: `Bearer ${token}` } }
+              );
+              const linkedBookings = bkRes.ok ? await bkRes.json().catch(() => []) : [];
+              await releaseOccupiedUnitsForBookings(linkedBookings, {
+                apikey: SB_KEY,
+                Authorization: `Bearer ${token}`,
+              });
+              const delBkRes = await fetch(
+                `${SB_URL}/rest/v1/bookings?guest_id=eq.${encodeURIComponent(guest.id)}`,
+                { method: 'DELETE', headers: { apikey: SB_KEY, Authorization: `Bearer ${token}` } }
+              );
+              if (!delBkRes.ok) {
+                const payload = await delBkRes.json().catch(() => ({}));
+                showError(payload?.message || payload?.details || 'Could not remove linked bookings for this guest.');
+                return;
+              }
+            }
+
+            const delRes = await fetch(`${SB_URL}/rest/v1/guests?id=eq.${encodeURIComponent(guest.id)}`, {
+              method: 'DELETE',
+              headers: hdrs,
+            });
+
+            if (!delRes.ok) {
+              const payload = await delRes.json().catch(() => ({}));
+              const rawMsg = String(payload?.message || payload?.details || payload?.error || '').trim();
+              const isFkBooking =
+                delRes.status === 409 ||
+                /foreign key|bookings|still referenced|violates/i.test(rawMsg);
+              if (isFkBooking && !removeLinkedBookings) {
+                showError(
+                  'This guest has existing booking record(s) linked to them. Remove the guest and their linked bookings to delete them permanently.',
+                  true
+                );
+                return;
+              }
+              showError(rawMsg || 'Could not delete guest (check permissions or active bookings).');
+              return;
+            }
+
+            if (delRes.status !== 204) {
+              const deletedRows = await delRes.json().catch(() => null);
+              if (Array.isArray(deletedRows) && deletedRows.length === 0) {
+                showError('Guest could not be deleted (not found or blocked by account permissions).');
+                return;
+              }
+            }
+
+            try {
+              if (window.__spLastViewedGuestId === guest.id) {
+                window.__spLastViewedGuestId = null;
+                window.__spLastViewedGuest = null;
+              }
+            } catch {}
+            dismiss();
+            closeGuestProfileModal(modalRoot);
+            showToastMessage(`Deleted guest "${fullName}".`);
+            setTimeout(() => window.location.reload(), 450);
+          } catch {
+            showError('Network error while deleting guest. Please try again.');
+          }
+        };
+
+        confirmBtn.addEventListener('click', () => runDelete(false));
+        forceBtn.addEventListener('click', () => runDelete(true));
+        document.body.appendChild(backdrop);
+      };
 
       const deleteGuestFromSupabase = async (cardText, cardEl) => {
         const token = getAuthToken();
@@ -7863,7 +8168,12 @@
           return;
         }
         try {
-          // Fetch org guests to match exact guest ID
+          const widgetEl = cardEl ? cardEl.querySelector('[data-sp-id-widget="view"]') : null;
+          const explicitGuestId =
+            (widgetEl && widgetEl.dataset && widgetEl.dataset.spGuestId) ||
+            window.__spLastViewedGuestId ||
+            '';
+
           const listRes = await fetch(`${SB_URL}/rest/v1/guests?select=id,first_name,last_name,email,phone`, {
             headers: {
               apikey: SB_KEY,
@@ -7875,49 +8185,25 @@
             return;
           }
           const guests = await listRes.json().catch(() => []);
-          const lower = (cardText || '').toLowerCase();
-          const match = guests.find((g) => {
-            const full = `${g.first_name || ''} ${g.last_name || ''}`.trim().toLowerCase();
-            if (g.email && lower.includes(String(g.email).toLowerCase())) return true;
-            if (g.phone && lower.includes(String(g.phone).toLowerCase())) return true;
-            return full && lower.includes(full);
-          });
+          const list = Array.isArray(guests) ? guests : [];
+
+          let match = explicitGuestId ? list.find((g) => g.id === explicitGuestId) : null;
+          if (!match) {
+            const lower = (cardText || '').toLowerCase();
+            match = list.find((g) => {
+              const full = `${g.first_name || ''} ${g.last_name || ''}`.trim().toLowerCase();
+              if (g.email && lower.includes(String(g.email).toLowerCase())) return true;
+              if (g.phone && lower.includes(String(g.phone).toLowerCase())) return true;
+              return full && lower.includes(full);
+            });
+          }
           if (!match) {
             showToastMessage('Could not match this guest in database.');
             return;
           }
-          const fullName = `${match.first_name || ''} ${match.last_name || ''}`.trim() || 'this guest';
-          if (!window.confirm(`Delete guest "${fullName}"? This cannot be undone.`)) return;
-
-          const delRes = await fetch(`${SB_URL}/rest/v1/guests?id=eq.${encodeURIComponent(match.id)}`, {
-            method: 'DELETE',
-            headers: {
-              apikey: SB_KEY,
-              Authorization: `Bearer ${token}`,
-              Prefer: 'return=representation',
-            },
-          });
-          if (!delRes.ok) {
-            showToastMessage('Could not delete guest (check permissions or active bookings).');
-            return;
-          }
-          const deletedRows = await delRes.json().catch(() => []);
-          if (!Array.isArray(deletedRows) || deletedRows.length === 0) {
-            showToastMessage('Guest could not be deleted (not found or blocked by permissions).');
-            return;
-          }
-          // Close the View Profile modal cleanly (don't leave the dark backdrop behind)
-          const modalRoot = (cardEl && cardEl.closest('[role="dialog"], .fixed')) || cardEl;
-          const closeBtn = modalRoot
-            ? modalRoot.querySelector('button[aria-label*="close" i], button[title*="close" i]')
-            : null;
-          if (closeBtn) {
-            try { closeBtn.click(); } catch {}
-          }
-          showToastMessage(`Deleted guest "${fullName}".`);
-          setTimeout(() => window.location.reload(), 500);
+          showDeleteGuestConfirmModal(match, token, cardEl);
         } catch {
-          showToastMessage('Network error while deleting guest.');
+          showToastMessage('Network error while preparing guest deletion.');
         }
       };
 
@@ -7926,7 +8212,7 @@
         for (const btn of buttons) {
           const txt = (btn.innerText || btn.textContent || '').trim();
           if (!/qr check-in pass|qr pass|view qr|show qr/i.test(txt)) continue;
-          const card = btn.closest('[role="dialog"], div[class*="rounded"], article, li') || btn.parentElement;
+          const card = btn.closest('[role="dialog"], div[class*="rounded"], article, li, tr') || btn.parentElement;
           if (!card || card.querySelector('[data-sp-delete-guest]')) continue;
 
           const delBtn = document.createElement('button');
@@ -7938,7 +8224,7 @@
           delBtn.addEventListener('click', (ev) => {
             ev.preventDefault();
             ev.stopPropagation();
-            const modalRoot = btn.closest('[role="dialog"], .fixed') || card;
+            const modalRoot = btn.closest('[role="dialog"], .fixed, .rounded-2xl') || card;
             deleteGuestFromSupabase(modalRoot.innerText || modalRoot.textContent || '', modalRoot);
           });
           btn.insertAdjacentElement('afterend', delBtn);
@@ -8368,8 +8654,14 @@
           showToastMessage('Audit log CSV downloaded!');
         });
 
-        box.querySelector('#sp-al-clear').addEventListener('click', () => {
-          if (!window.confirm('Clear all audit log entries?')) return;
+        box.querySelector('#sp-al-clear').addEventListener('click', async () => {
+          const ok = await spConfirmDialog({
+            title: 'Clear Audit Log?',
+            message: 'Clear all audit log entries? This cannot be undone.',
+            confirmText: 'Clear Log',
+            danger: true,
+          });
+          if (!ok) return;
           localStorage.setItem(AUDIT_KEY, '[]');
           box.remove();
           showToastMessage('Audit log cleared.');
@@ -8532,9 +8824,15 @@
           delBtn.type = 'button';
           delBtn.textContent = 'Delete';
           delBtn.style.cssText = 'padding:4px 9px;border-radius:6px;border:1px solid #fecaca;background:#fef2f2;color:#dc2626;font-size:11.5px;font-weight:700;cursor:pointer;';
-          delBtn.addEventListener('click', (ev) => {
+          delBtn.addEventListener('click', async (ev) => {
             ev.stopPropagation();
-            if (!window.confirm('Delete this shift?')) return;
+            const ok = await spConfirmDialog({
+              title: 'Delete Shift?',
+              message: 'Remove this shift from the schedule?',
+              confirmText: 'Delete Shift',
+              danger: true,
+            });
+            if (!ok) return;
             try {
               const list = JSON.parse(sessionStorage.getItem(entry.storeKey) || '[]');
               if (Array.isArray(list)) {
@@ -8760,7 +9058,13 @@
             const list = await fetchStaffList(token);
             const member = matchStaff(list, card.innerText || card.textContent || '');
             if (!member) { showToastMessage('Could not find this staff member in database.'); return; }
-            if (!window.confirm(`Remove staff member "${member.full_name}"? This cannot be undone.`)) return;
+            const okStaff = await spConfirmDialog({
+              title: 'Remove Staff Member?',
+              message: `Remove staff member "${member.full_name}"? This cannot be undone.`,
+              confirmText: 'Remove Staff',
+              danger: true,
+            });
+            if (!okStaff) return;
             try {
               const res = await fetch(`${SB_URL}/rest/v1/staff?id=eq.${encodeURIComponent(member.id)}`, {
                 method: 'DELETE',
@@ -9017,20 +9321,85 @@
         if (!token) return;
         try {
           const hdrs = { apikey: SB_KEY, Authorization: `Bearer ${token}` };
-          const [roomsRes, bookingsRes] = await Promise.all([
-            fetch(`${SB_URL}/rest/v1/rooms?select=id,name,room_number,status,type`, { headers: hdrs }),
-            fetch(`${SB_URL}/rest/v1/bookings?select=id,room_id,status,check_in_date,check_out_date&status=in.(confirmed,checked_in)`, { headers: hdrs }),
+          const [roomsRes, bedsRes, bookingsRes] = await Promise.all([
+            fetch(`${SB_URL}/rest/v1/rooms?select=id,name,room_number,status,kind`, { headers: hdrs }),
+            fetch(`${SB_URL}/rest/v1/beds?select=id,room_id,bed_number,status`, { headers: hdrs }),
+            fetch(`${SB_URL}/rest/v1/bookings?select=id,room_id,bed_id,status,check_in_date,check_out_date&status=in.(confirmed,checked_in)`, { headers: hdrs }),
           ]);
           const rooms = roomsRes.ok ? await roomsRes.json().catch(() => []) : [];
+          const beds = bedsRes.ok ? await bedsRes.json().catch(() => []) : [];
           const bookings = bookingsRes.ok ? await bookingsRes.json().catch(() => []) : [];
           if (!Array.isArray(rooms) || rooms.length === 0) return;
 
-          const activeByRoom = {};
-          for (const b of bookings) {
-            if (b.room_id) activeByRoom[b.room_id] = b;
+          const bedsByRoom = {};
+          for (const bd of (Array.isArray(beds) ? beds : [])) {
+            if (!bd.room_id) continue;
+            if (!bedsByRoom[bd.room_id]) bedsByRoom[bd.room_id] = [];
+            bedsByRoom[bd.room_id].push(bd);
           }
 
-          const key = rooms.map((r) => `${r.id}:${activeByRoom[r.id] ? 'O' : 'A'}:${r.status || ''}`).join('|');
+          const activeByRoomWhole = {};
+          const activeByBed = {};
+          for (const b of (Array.isArray(bookings) ? bookings : [])) {
+            if (b.bed_id) {
+              activeByBed[b.bed_id] = b;
+            } else if (b.room_id) {
+              activeByRoomWhole[b.room_id] = b;
+            }
+          }
+
+          const todayIso = new Date().toISOString().slice(0, 10);
+          const roomStates = rooms.map((r) => {
+            const roomBeds = bedsByRoom[r.id] || [];
+            const isDorm = r.kind === 'dormitory' || roomBeds.length > 0;
+            if (isDorm && roomBeds.length > 0) {
+              const occupiedBeds = roomBeds.filter((bd) => {
+                const bk = activeByBed[bd.id];
+                return /occupied/i.test(bd.status || '') || (bk && bk.status === 'checked_in');
+              });
+              const reservedBeds = roomBeds.filter((bd) => {
+                const bk = activeByBed[bd.id];
+                const isOcc = /occupied/i.test(bd.status || '') || (bk && bk.status === 'checked_in');
+                if (isOcc) return false;
+                if (/reserved/i.test(bd.status || '')) return true;
+                if (bk && bk.status === 'confirmed') {
+                  const ci = String(bk.check_in_date || '').slice(0, 10);
+                  const co = String(bk.check_out_date || '').slice(0, 10);
+                  return !ci || (ci <= todayIso && (!co || co > todayIso));
+                }
+                return false;
+              });
+              const hasWholeBooking = Boolean(activeByRoomWhole[r.id]);
+              const isFull = hasWholeBooking || occupiedBeds.length >= roomBeds.length;
+              const isPartial = !isFull && (occupiedBeds.length > 0 || reservedBeds.length > 0);
+              return {
+                room: r,
+                isDorm: true,
+                totalBeds: roomBeds.length,
+                occupiedCount: occupiedBeds.length,
+                reservedCount: reservedBeds.length,
+                isOcc: isFull,
+                isPartial,
+                booking: activeByRoomWhole[r.id] || null,
+                occupiedBedLabels: occupiedBeds.map((bd) => bd.bed_number || 'Bed'),
+              };
+            }
+            const wholeBk = activeByRoomWhole[r.id];
+            const isOcc = Boolean(wholeBk) || /occupied/i.test(r.status || '');
+            return {
+              room: r,
+              isDorm: false,
+              totalBeds: 0,
+              occupiedCount: isOcc ? 1 : 0,
+              reservedCount: 0,
+              isOcc,
+              isPartial: false,
+              booking: wholeBk || null,
+              occupiedBedLabels: [],
+            };
+          });
+
+          const key = roomStates.map((s) => `${s.room.id}:${s.isOcc ? 'F' : s.isPartial ? 'P' : 'A'}:${s.occupiedCount}/${s.reservedCount}/${s.totalBeds}`).join('|');
           if (key === lastKey && document.getElementById('sp-room-occupancy-panel')) return;
           lastKey = key;
 
@@ -9040,32 +9409,51 @@
           const root = document.querySelector('#root main') || document.querySelector('#root');
           if (!root) return;
 
-          const occupied = rooms.filter((r) => activeByRoom[r.id] || /occupied/i.test(r.status || ''));
-          const available = rooms.filter((r) => !activeByRoom[r.id] && !/occupied/i.test(r.status || ''));
+          const occupied = roomStates.filter((s) => s.isOcc);
+          const partial = roomStates.filter((s) => s.isPartial);
+          const available = roomStates.filter((s) => !s.isOcc && !s.isPartial);
 
           const box = document.createElement('div');
           box.id = 'sp-room-occupancy-panel';
           box.dataset.spInjected = '1';
           box.style.cssText = 'margin:16px 0;padding:16px;border-radius:14px;border:1px solid #e2e8f0;background:#fff;box-shadow:0 1px 3px rgba(15,23,42,.05);font-family:Inter,system-ui,sans-serif;';
 
-          const chip = (r, isOcc) => {
-            const label = r.room_number || r.name || 'Room';
-            const b = activeByRoom[r.id];
+          const chip = (s) => {
+            const label = s.room.room_number || s.room.name || 'Room';
+            if (s.isDorm && s.totalBeds > 0) {
+              const freeCount = Math.max(0, s.totalBeds - s.occupiedCount - s.reservedCount);
+              const meta = s.occupiedCount > 0
+                ? ` (${s.occupiedCount}/${s.totalBeds} beds occupied${s.occupiedBedLabels.length ? `: ${s.occupiedBedLabels.join(', ')}` : ''})`
+                : s.reservedCount > 0
+                  ? ` (${s.reservedCount}/${s.totalBeds} reserved · ${freeCount} free)`
+                  : ` (${freeCount}/${s.totalBeds} beds free)`;
+              const bg = s.isOcc ? '#fef2f2' : s.isPartial ? '#eff6ff' : '#f0fdf4';
+              const border = s.isOcc ? '#fecaca' : s.isPartial ? '#bfdbfe' : '#bbf7d0';
+              const color = s.isOcc ? '#b91c1c' : s.isPartial ? '#1d4ed8' : '#166534';
+              const dot = s.isOcc ? '●' : s.isPartial ? '◐' : '○';
+              return `<span style="display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;background:${bg};border:1px solid ${border};color:${color};font-size:12px;font-weight:700;">${dot} ${label}${meta}</span>`;
+            }
+            const b = s.booking;
             const dates = b && b.check_in_date ? ` (${String(b.check_in_date).slice(0, 10)} → ${String(b.check_out_date || '').slice(0, 10)})` : '';
-            const bg = isOcc ? '#fef2f2' : '#f0fdf4';
-            const border = isOcc ? '#fecaca' : '#bbf7d0';
-            const color = isOcc ? '#b91c1c' : '#166534';
-            return `<span style="display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;background:${bg};border:1px solid ${border};color:${color};font-size:12px;font-weight:700;">${isOcc ? '●' : '○'} ${label}${dates}</span>`;
+            const bg = s.isOcc ? '#fef2f2' : '#f0fdf4';
+            const border = s.isOcc ? '#fecaca' : '#bbf7d0';
+            const color = s.isOcc ? '#b91c1c' : '#166534';
+            return `<span style="display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;background:${bg};border:1px solid ${border};color:${color};font-size:12px;font-weight:700;">${s.isOcc ? '●' : '○'} ${label}${dates}</span>`;
           };
+
+          const summaryParts = [`${occupied.length} Occupied`];
+          if (partial.length > 0) summaryParts.push(`${partial.length} Partial Dorm`);
+          summaryParts.push(`${available.length} Available`);
 
           box.innerHTML = `
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
               <div style="font-size:14px;font-weight:800;color:#0f172a;">Live Room Status Map</div>
-              <div style="font-size:12px;color:#64748b;font-weight:600;">${occupied.length} Occupied · ${available.length} Available</div>
+              <div style="font-size:12px;color:#64748b;font-weight:600;">${summaryParts.join(' · ')}</div>
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:8px;">
-              ${occupied.map((r) => chip(r, true)).join('')}
-              ${available.map((r) => chip(r, false)).join('')}
+              ${occupied.map(chip).join('')}
+              ${partial.map(chip).join('')}
+              ${available.map(chip).join('')}
             </div>
           `;
           root.prepend(box);
@@ -9420,44 +9808,49 @@
           ev.preventDefault();
           ev.stopPropagation();
           if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
-          if (!window.confirm(`Deactivate "${info.name}"?\n\nThis will remove it from StayPilot and open the Stripe Customer Portal so you can cancel the monthly subscription.`)) {
-            return;
-          }
-          const addonId = ADDON_KEY_TO_ID[addonKey];
-          const token = getAuthToken();
-          window.open(STRIPE_CUSTOMER_PORTAL_URL, '_blank', 'noopener,noreferrer');
-          if (token && addonId) {
-            const SB_URL = 'https://tpvnrvqjuawsmufxxzwk.supabase.co';
-            const SB_KEY = 'sb_publishable_Ar5pKq2Sc9Ov6uvNBctweQ_J48-hdmV';
-            fetch(`${SB_URL}/rest/v1/organizations?select=id,active_add_ons`, {
-              headers: { apikey: SB_KEY, Authorization: `Bearer ${token}` },
-            })
-              .then((r) => r.json())
-              .then((orgs) => {
-                const org = Array.isArray(orgs) && orgs[0];
-                if (!org) return;
-                const cur = Array.isArray(org.active_add_ons) ? org.active_add_ons : [];
-                const next = cur.filter((id) => id !== addonId && id !== addonKey);
-                return fetch(`${SB_URL}/rest/v1/organizations?id=eq.${encodeURIComponent(org.id)}`, {
-                  method: 'PATCH',
-                  headers: {
-                    apikey: SB_KEY,
-                    Authorization: `Bearer ${token}`,
-                    'Content-Type': 'application/json',
-                  },
-                  body: JSON.stringify({ active_add_ons: next }),
+          spConfirmDialog({
+            title: `Deactivate ${info.name}?`,
+            message: `This will remove "${info.name}" from StayPilot and open the Stripe Customer Portal so you can cancel the monthly subscription.`,
+            confirmText: 'Open Stripe Portal →',
+            danger: true,
+            linkUrl: STRIPE_CUSTOMER_PORTAL_URL,
+          }).then((okDeact) => {
+            if (!okDeact) return;
+            const addonId = ADDON_KEY_TO_ID[addonKey];
+            const token = getAuthToken();
+            if (token && addonId) {
+              const SB_URL = 'https://tpvnrvqjuawsmufxxzwk.supabase.co';
+              const SB_KEY = 'sb_publishable_Ar5pKq2Sc9Ov6uvNBctweQ_J48-hdmV';
+              fetch(`${SB_URL}/rest/v1/organizations?select=id,active_add_ons`, {
+                headers: { apikey: SB_KEY, Authorization: `Bearer ${token}` },
+              })
+                .then((r) => r.json())
+                .then((orgs) => {
+                  const org = Array.isArray(orgs) && orgs[0];
+                  if (!org) return;
+                  const cur = Array.isArray(org.active_add_ons) ? org.active_add_ons : [];
+                  const next = cur.filter((id) => id !== addonId && id !== addonKey);
+                  return fetch(`${SB_URL}/rest/v1/organizations?id=eq.${encodeURIComponent(org.id)}`, {
+                    method: 'PATCH',
+                    headers: {
+                      apikey: SB_KEY,
+                      Authorization: `Bearer ${token}`,
+                      'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ active_add_ons: next }),
+                  });
+                })
+                .then(() => {
+                  showToastMessage(`${info.name} deactivated — cancel billing in the Stripe tab that opened.`);
+                  setTimeout(() => window.location.reload(), 800);
+                })
+                .catch(() => {
+                  showToastMessage('Opened Stripe portal to cancel your subscription.');
                 });
-              })
-              .then(() => {
-                showToastMessage(`${info.name} deactivated — cancel billing in the Stripe tab that opened.`);
-                setTimeout(() => window.location.reload(), 800);
-              })
-              .catch(() => {
-                showToastMessage('Opened Stripe portal to cancel your subscription.');
-              });
-          } else {
-            showToastMessage('Opened Stripe portal to cancel your subscription.');
-          }
+            } else {
+              showToastMessage('Opened Stripe portal to cancel your subscription.');
+            }
+          });
           return;
         }
         if (/^(active|added)/i.test(label)) return;
@@ -9466,9 +9859,6 @@
         ev.preventDefault();
         ev.stopPropagation();
         if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
-        if (!window.confirm(`Subscribe to "${info.name}" (Monthly)?\n\nYou can deactivate it anytime to open the Stripe portal and cancel billing. Continue to Stripe checkout?`)) {
-          return;
-        }
         let targetUrl = info.url;
         try {
           const token = getAuthToken();
@@ -9479,7 +9869,12 @@
             }
           }
         } catch {}
-        window.location.href = targetUrl;
+        spConfirmDialog({
+          title: `Subscribe — ${info.name}`,
+          message: `Subscribe to "${info.name}" (Monthly)?\n\nYou can deactivate it anytime to open the Stripe portal and cancel billing.`,
+          confirmText: 'Open Stripe Checkout →',
+          linkUrl: targetUrl,
+        });
       },
       true
     );

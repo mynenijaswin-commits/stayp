@@ -1765,19 +1765,37 @@ app.post('/api/qr/checkin', async (req, res) => {
     );
 
     const sideUpdates = [];
-    if (booking.room_id) {
-      sideUpdates.push(
-        supabasePatch(
-          `/rest/v1/rooms?organization_id=eq.${encOrg}&id=eq.${encodeURIComponent(booking.room_id)}`,
-          ctx.token,
-          { status: 'occupied' }
-        ).catch(() => null)
-      );
-    }
     if (booking.bed_id) {
       sideUpdates.push(
         supabasePatch(
           `/rest/v1/beds?organization_id=eq.${encOrg}&id=eq.${encodeURIComponent(booking.bed_id)}`,
+          ctx.token,
+          { status: 'occupied' }
+        ).catch(() => null)
+      );
+      if (booking.room_id) {
+        sideUpdates.push(
+          supabaseFetch(
+            `/rest/v1/beds?organization_id=eq.${encOrg}&room_id=eq.${encodeURIComponent(booking.room_id)}&select=id,status`,
+            ctx.token
+          )
+            .then((siblingBeds) => {
+              const list = Array.isArray(siblingBeds) ? siblingBeds : [];
+              if (!list.length) return null;
+              const allOccupied = list.every((bd) => bd.id === booking.bed_id || bd.status === 'occupied');
+              return supabasePatch(
+                `/rest/v1/rooms?organization_id=eq.${encOrg}&id=eq.${encodeURIComponent(booking.room_id)}`,
+                ctx.token,
+                { status: allOccupied ? 'occupied' : 'available' }
+              ).catch(() => null);
+            })
+            .catch(() => null)
+        );
+      }
+    } else if (booking.room_id) {
+      sideUpdates.push(
+        supabasePatch(
+          `/rest/v1/rooms?organization_id=eq.${encOrg}&id=eq.${encodeURIComponent(booking.room_id)}`,
           ctx.token,
           { status: 'occupied' }
         ).catch(() => null)
