@@ -1824,7 +1824,7 @@
         banner.hidden = false;
         const text = banner.querySelector('[data-sp-banner-text]');
         if (text) {
-          text.textContent = `Active Plan: ${meta.name} (${meta.price} one-time) — ${meta.meta}.`;
+          text.textContent = `Active Plan: ${meta.name} (${meta.price}/mo) — ${meta.meta}.`;
         }
       } else {
         banner.hidden = true;
@@ -1852,18 +1852,18 @@
   const STRIPE_CUSTOMER_PORTAL_URL = 'https://billing.stripe.com/p/login/test_dRm3cvdg059S5Zg69BfAc00';
 
   const STRIPE_PAYMENT_LINKS = {
-    professional: 'https://buy.stripe.com/test_5kQ8wP0te59SgDU2XpfAc0g',
-    enterprise: 'https://buy.stripe.com/test_8x2eVd1xi45Oafw8hJfAc0h',
-    scale: 'https://buy.stripe.com/test_14A14n7VG59SbjA2XpfAc0i',
-    sovereign: 'https://buy.stripe.com/test_00w00jgsc8m473kgOffAc0j',
+    professional: 'https://buy.stripe.com/test_14A6oH0te45ObjAbtVfAc03',
+    enterprise: 'https://buy.stripe.com/test_bJedR90te45O9bsdC3fAc04',
+    scale: 'https://buy.stripe.com/test_9B628rb7SeKsafwcxZfAc05',
+    sovereign: 'https://buy.stripe.com/test_6oU8wP4Ju6dW4Vc8hJfAc06',
   };
 
   const STRIPE_ADDON_LINKS = {
-    ota_channel_pack: { name: 'Multi-Channel iCal Sync Pack', url: 'https://buy.stripe.com/test_28E5kDb7S0TCfzQ7dFfAc0k' },
-    advanced_reports_pack: { name: 'Executive Report Pack', url: 'https://buy.stripe.com/test_fZu5kD4JufOw0EWbtVfAc0l' },
-    marketing_suite: { name: 'Growth Marketing Suite', url: 'https://buy.stripe.com/test_fZu5kDfo87i087o1TlfAc0m' },
-    website_builder_pro: { name: 'Direct Booking Site Pro', url: 'https://buy.stripe.com/test_4gM00jb7S8m4afwcxZfAc0n' },
-    extra_property_slot: { name: 'Additional Property Slot (+1)', url: 'https://buy.stripe.com/test_28E5kDcbWfOw4Vc7dFfAc0o' },
+    ota_channel_pack: { name: 'Multi-Channel iCal Sync Pack', url: 'https://buy.stripe.com/test_dRmeVda3O8m40EW2XpfAc07' },
+    advanced_reports_pack: { name: 'Executive Report Pack', url: 'https://buy.stripe.com/test_4gMfZhfo86dW2N4fKbfAc08' },
+    marketing_suite: { name: 'Growth Marketing Suite', url: 'https://buy.stripe.com/test_4gM5kDek4fOwfzQ0PhfAc09' },
+    website_builder_pro: { name: 'Direct Booking Site Pro', url: 'https://buy.stripe.com/test_dRm6oH0te9q8gDU9lNfAc0a' },
+    extra_property_slot: { name: 'Additional Property Slot (+1)', url: 'https://buy.stripe.com/test_aFafZhgsceKsbjAfKbfAc0b' },
   };
 
   function getPaidPlans() {
@@ -2471,7 +2471,7 @@
       bActions.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;';
       const upgradeNote = document.createElement('div');
       upgradeNote.style.cssText = 'width:100%;font-size:12px;color:#475569;margin-top:4px;';
-      upgradeNote.textContent = "Note: One-time lifetime purchase — upgrading to a higher plan gives you 40% off. No-Refund Policy: All sales are final and non-refundable.";
+      upgradeNote.textContent = "Note: Monthly subscription — you can cancel anytime below or in the Stripe portal (stops future billing in Stripe).";
       banner.appendChild(upgradeNote);
       const sBtn = document.createElement('button');
       sBtn.type = 'button';
@@ -2479,6 +2479,29 @@
       sBtn.textContent = 'Open Exec Stats';
       sBtn.addEventListener('click', openExecStats);
       bActions.appendChild(sBtn);
+
+      const portalBtn = document.createElement('a');
+      portalBtn.href = STRIPE_CUSTOMER_PORTAL_URL;
+      portalBtn.target = '_blank';
+      portalBtn.rel = 'noopener noreferrer';
+      portalBtn.className = 'sp-id-btn';
+      portalBtn.textContent = 'Manage / Cancel in Stripe →';
+      bActions.appendChild(portalBtn);
+
+      const cancelSubBtn = document.createElement('button');
+      cancelSubBtn.type = 'button';
+      cancelSubBtn.className = 'sp-id-btn';
+      cancelSubBtn.style.cssText = 'border:1px solid #fecaca;background:#fef2f2;color:#dc2626;font-weight:700;';
+      cancelSubBtn.textContent = 'Cancel Membership';
+      cancelSubBtn.addEventListener('click', () => {
+        const cur = getActiveSavedPlan();
+        if (cur === 'starter') {
+          showToastMessage('You are already on the free Starter plan.');
+          return;
+        }
+        openStripeTestCheckout('starter', cancelSubBtn);
+      });
+      bActions.appendChild(cancelSubBtn);
       banner.appendChild(bActions);
       section.appendChild(banner);
     }
