@@ -8653,9 +8653,20 @@
       const SB_URL = 'https://tpvnrvqjuawsmufxxzwk.supabase.co';
       const SB_KEY = 'sb_publishable_Ar5pKq2Sc9Ov6uvNBctweQ_J48-hdmV';
 
-      const openEditTaskModal = (task, token) => {
+      const openEditTaskModal = async (task, token) => {
         const old = document.getElementById('sp-edit-task-backdrop');
         if (old) old.remove();
+
+        let staffList = [];
+        try {
+          const sRes = await fetch(`${SB_URL}/rest/v1/staff?select=id,full_name,role_key`, {
+            headers: { apikey: SB_KEY, Authorization: `Bearer ${token}` },
+          });
+          if (sRes.ok) staffList = await sRes.json().catch(() => []);
+        } catch {}
+        let localAssignees = {};
+        try { localAssignees = JSON.parse(localStorage.getItem('sp_task_assignees') || '{}'); } catch {}
+        const currentAssignee = localAssignees[task.id] || task.assigned_staff_id || '';
 
         const backdrop = document.createElement('div');
         backdrop.id = 'sp-edit-task-backdrop';
@@ -8705,6 +8716,13 @@
                   <input id="sp-et-due" type="date" value="${String(task.due_date || '').slice(0, 10)}" style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:13px;" />
                 </div>
               </div>
+              <div>
+                <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Assign to Staff Member</label>
+                <select id="sp-et-staff" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:13px;background:#fff;">
+                  <option value="">Unassigned</option>
+                  ${(Array.isArray(staffList) ? staffList : []).map((s) => `<option value="${s.id}" ${currentAssignee === s.id ? 'selected' : ''}>${String(s.full_name || 'Staff Member').replace(/</g, '&lt;')} (${s.role_key || 'staff'})</option>`).join('')}
+                </select>
+              </div>
               <button type="submit" id="sp-et-save" style="margin-top:4px;padding:10px 14px;border-radius:10px;border:0;background:#0f766e;color:#fff;font-size:14px;font-weight:700;cursor:pointer;">Save Task</button>
             </form>
           </div>
@@ -8717,6 +8735,13 @@
           const saveBtn = backdrop.querySelector('#sp-et-save');
           saveBtn.disabled = true;
           saveBtn.textContent = 'Saving…';
+          const assignedId = backdrop.querySelector('#sp-et-staff').value || '';
+          try {
+            const map = JSON.parse(localStorage.getItem('sp_task_assignees') || '{}');
+            if (assignedId) map[task.id] = assignedId;
+            else delete map[task.id];
+            localStorage.setItem('sp_task_assignees', JSON.stringify(map));
+          } catch {}
           try {
             const res = await fetch(`${SB_URL}/rest/v1/tasks?id=eq.${encodeURIComponent(task.id)}`, {
               method: 'PATCH',
