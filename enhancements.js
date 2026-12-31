@@ -2042,6 +2042,27 @@
         const SB_URL = 'https://tpvnrvqjuawsmufxxzwk.supabase.co';
         const SB_KEY = 'sb_publishable_Ar5pKq2Sc9Ov6uvNBctweQ_J48-hdmV';
         try {
+          // Call the cancel-subscription Edge Function to cancel active Stripe subscriptions
+          // AND downgrade organizations.plan_key to starter in one step.
+          const fnRes = await fetch(`${SB_URL}/functions/v1/cancel-subscription`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${token}`,
+              'Content-Type': 'application/json',
+            },
+          });
+          if (fnRes.ok) {
+            const fnData = await fnRes.json().catch(() => ({}));
+            const cancelled = Number(fnData.cancelledSubscriptions || 0);
+            showToastMessage(
+              cancelled > 0
+                ? `Cancelled ${cancelled} Stripe subscription(s) and switched to Starter. Reloading…`
+                : 'Subscription cancelled and switched to Starter (Free). Reloading…'
+            );
+            setTimeout(() => window.location.reload(), 600);
+            return;
+          }
+          // Fallback: update Supabase directly if Edge Function is unavailable
           const listRes = await fetch(`${SB_URL}/rest/v1/organizations?select=id`, {
             headers: { apikey: SB_KEY, Authorization: `Bearer ${token}` },
           });
