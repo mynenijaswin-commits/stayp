@@ -8648,7 +8648,151 @@
     })();
 
     // Prevent white-screen crashes on #/tasks by showing a clean recovery panel if #root goes empty
+    // and add an Edit button to every task card so users can update task details directly.
     (function guardTasksWhiteScreen() {
+      const SB_URL = 'https://tpvnrvqjuawsmufxxzwk.supabase.co';
+      const SB_KEY = 'sb_publishable_Ar5pKq2Sc9Ov6uvNBctweQ_J48-hdmV';
+
+      const openEditTaskModal = (task, token) => {
+        const old = document.getElementById('sp-edit-task-backdrop');
+        if (old) old.remove();
+
+        const backdrop = document.createElement('div');
+        backdrop.id = 'sp-edit-task-backdrop';
+        backdrop.dataset.spInjected = '1';
+        backdrop.style.cssText = 'position:fixed;inset:0;z-index:99995;background:rgba(15,23,42,0.65);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;font-family:Inter,system-ui,sans-serif;';
+        backdrop.innerHTML = `
+          <div style="width:100%;max-width:440px;background:#fff;border-radius:16px;overflow:hidden;box-shadow:0 24px 64px rgba(15,23,42,.35);border:1px solid #e2e8f0;">
+            <div style="background:#0f172a;color:#fff;padding:16px 20px;display:flex;justify-content:space-between;align-items:center;">
+              <div>
+                <div style="font-size:15px;font-weight:800;">Edit Task</div>
+                <div style="font-size:12px;color:#94a3b8;">Update title, priority, status &amp; due date</div>
+              </div>
+              <button type="button" id="sp-et-close" aria-label="Close" style="background:rgba(255,255,255,.12);border:0;color:#fff;width:28px;height:28px;border-radius:8px;cursor:pointer;font-size:18px;line-height:1;">×</button>
+            </div>
+            <form id="sp-et-form" style="padding:18px 20px;display:flex;flex-direction:column;gap:11px;">
+              <div>
+                <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Title</label>
+                <input id="sp-et-title" type="text" value="${String(task.title || '').replace(/"/g, '&quot;')}" required style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:13.5px;" />
+              </div>
+              <div>
+                <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Description</label>
+                <textarea id="sp-et-desc" rows="2" style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:13px;">${String(task.description || '')}</textarea>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <div>
+                  <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Category</label>
+                  <select id="sp-et-cat" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:13px;background:#fff;">
+                    ${['cleaning', 'housekeeping', 'maintenance', 'inspection', 'front_desk', 'other'].map((c) => `<option value="${c}" ${String(task.category || 'cleaning').toLowerCase() === c ? 'selected' : ''}>${c.replace(/_/g, ' ')}</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Priority</label>
+                  <select id="sp-et-prio" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:13px;background:#fff;">
+                    ${['low', 'medium', 'high', 'urgent'].map((p) => `<option value="${p}" ${String(task.priority || 'medium').toLowerCase() === p ? 'selected' : ''}>${p.charAt(0).toUpperCase() + p.slice(1)}</option>`).join('')}
+                  </select>
+                </div>
+              </div>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+                <div>
+                  <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Status</label>
+                  <select id="sp-et-status" style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:13px;background:#fff;">
+                    ${['pending', 'in_progress', 'completed', 'cancelled'].map((s) => `<option value="${s}" ${String(task.status || 'pending').toLowerCase() === s ? 'selected' : ''}>${s.replace(/_/g, ' ')}</option>`).join('')}
+                  </select>
+                </div>
+                <div>
+                  <label style="display:block;font-size:12px;font-weight:700;color:#334155;margin-bottom:4px;">Due Date</label>
+                  <input id="sp-et-due" type="date" value="${String(task.due_date || '').slice(0, 10)}" style="width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid #cbd5e1;font-size:13px;" />
+                </div>
+              </div>
+              <button type="submit" id="sp-et-save" style="margin-top:4px;padding:10px 14px;border-radius:10px;border:0;background:#0f766e;color:#fff;font-size:14px;font-weight:700;cursor:pointer;">Save Task</button>
+            </form>
+          </div>
+        `;
+
+        backdrop.querySelector('#sp-et-close').addEventListener('click', () => backdrop.remove());
+        backdrop.addEventListener('click', (e) => { if (e.target === backdrop) backdrop.remove(); });
+        backdrop.querySelector('#sp-et-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const saveBtn = backdrop.querySelector('#sp-et-save');
+          saveBtn.disabled = true;
+          saveBtn.textContent = 'Saving…';
+          try {
+            const res = await fetch(`${SB_URL}/rest/v1/tasks?id=eq.${encodeURIComponent(task.id)}`, {
+              method: 'PATCH',
+              headers: {
+                apikey: SB_KEY,
+                Authorization: `Bearer ${token}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                title: backdrop.querySelector('#sp-et-title').value.trim(),
+                description: backdrop.querySelector('#sp-et-desc').value.trim(),
+                category: backdrop.querySelector('#sp-et-cat').value,
+                priority: backdrop.querySelector('#sp-et-prio').value,
+                status: backdrop.querySelector('#sp-et-status').value,
+                due_date: backdrop.querySelector('#sp-et-due').value || null,
+              }),
+            });
+            if (!res.ok) {
+              showToastMessage('Could not update task.');
+              saveBtn.disabled = false;
+              saveBtn.textContent = 'Save Task';
+              return;
+            }
+            backdrop.remove();
+            showToastMessage('Task updated! Reloading…');
+            setTimeout(() => window.location.reload(), 450);
+          } catch {
+            showToastMessage('Network error while updating task.');
+            saveBtn.disabled = false;
+            saveBtn.textContent = 'Save Task';
+          }
+        });
+        document.body.appendChild(backdrop);
+      };
+
+      const injectTaskEditButtons = () => {
+        if (!/^#\/tasks/i.test(window.location.hash || '')) return;
+        const cards = document.querySelectorAll('#root div[class*="rounded-xl"], #root div[class*="rounded-2xl"], #root li');
+        for (const card of cards) {
+          if (card.querySelector('[data-sp-edit-task]')) continue;
+          if (card.closest('[role="dialog"], .fixed, [data-sp-injected]')) continue;
+          const txt = (card.innerText || card.textContent || '');
+          if (txt.length < 10 || txt.length > 600) continue;
+          if (!/(cleaning|housekeeping|maintenance|inspection|pending|in progress|completed|low|medium|high|urgent)/i.test(txt)) continue;
+          if (card.querySelectorAll('div[class*="rounded-xl"], div[class*="rounded-2xl"]').length > 0) continue;
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.dataset.spInjected = '1';
+          btn.dataset.spEditTask = '1';
+          btn.textContent = 'Edit Task';
+          btn.style.cssText = 'margin-top:8px;padding:4px 10px;border-radius:6px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-size:11.5px;font-weight:700;cursor:pointer;';
+          btn.addEventListener('click', async (ev) => {
+            ev.stopPropagation();
+            const token = getAuthToken();
+            if (!token) { showToastMessage('Please sign in first.'); return; }
+            try {
+              const res = await fetch(`${SB_URL}/rest/v1/tasks?select=id,title,description,category,priority,status,due_date`, {
+                headers: { apikey: SB_KEY, Authorization: `Bearer ${token}` },
+              });
+              const tasks = res.ok ? await res.json().catch(() => []) : [];
+              const lower = txt.toLowerCase();
+              const match = Array.isArray(tasks) && tasks.find((t) => t.title && lower.includes(String(t.title).toLowerCase()));
+              if (match) {
+                openEditTaskModal(match, token);
+              } else {
+                showToastMessage('Could not match this task in database.');
+              }
+            } catch {
+              showToastMessage('Network error loading task.');
+            }
+          });
+          card.appendChild(btn);
+        }
+      };
+
       const renderFallback = () => {
         if (!/^#\/tasks/i.test(window.location.hash || '')) return;
         const root = document.getElementById('root');
@@ -8677,7 +8821,10 @@
         root.appendChild(panel);
       };
 
-      setInterval(renderFallback, 1000);
+      setInterval(() => {
+        renderFallback();
+        injectTaskEditButtons();
+      }, 1200);
     })();
 
     // Highlight exactly which rooms are occupied vs. available on #/rooms
