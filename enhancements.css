@@ -7196,6 +7196,12 @@ html[data-sp-layout="mobile"] #root header.h-16 a {
   white-space: nowrap !important;
 }
 
+/* Always auto-optimize by screen size — hide manual Auto/Mobile/Computer toggle */
+.sp-view-switcher,
+.sp-view-switcher--floating {
+  display: none !important;
+}
+
 
 
 
