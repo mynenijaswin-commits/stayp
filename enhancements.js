@@ -2492,14 +2492,43 @@
       cancelSubBtn.type = 'button';
       cancelSubBtn.className = 'sp-id-btn';
       cancelSubBtn.style.cssText = 'border:1px solid #fecaca;background:#fef2f2;color:#dc2626;font-weight:700;';
-      cancelSubBtn.textContent = 'Cancel Membership';
-      cancelSubBtn.addEventListener('click', () => {
+      cancelSubBtn.textContent = 'Cancel Membership →';
+      cancelSubBtn.addEventListener('click', async () => {
         const cur = getActiveSavedPlan();
         if (cur === 'starter') {
           showToastMessage('You are already on the free Starter plan.');
           return;
         }
-        openStripeTestCheckout('starter', cancelSubBtn);
+        if (!window.confirm('Open the Stripe cancellation page to cancel your membership? Your StayPilot account will also be switched back to the free Starter plan.')) {
+          return;
+        }
+        try {
+          localStorage.setItem('sp_active_plan', 'starter');
+          localStorage.setItem('sp_paid_plans', JSON.stringify([]));
+        } catch {}
+        const token = getAuthToken();
+        if (token) {
+          const SB_URL = 'https://tpvnrvqjuawsmufxxzwk.supabase.co';
+          const SB_KEY = 'sb_publishable_Ar5pKq2Sc9Ov6uvNBctweQ_J48-hdmV';
+          try {
+            const listRes = await fetch(`${SB_URL}/rest/v1/organizations?select=id`, {
+              headers: { apikey: SB_KEY, Authorization: `Bearer ${token}` },
+            });
+            const orgs = listRes.ok ? await listRes.json().catch(() => []) : [];
+            if (Array.isArray(orgs) && orgs[0]) {
+              await fetch(`${SB_URL}/rest/v1/organizations?id=eq.${encodeURIComponent(orgs[0].id)}`, {
+                method: 'PATCH',
+                headers: {
+                  apikey: SB_KEY,
+                  Authorization: `Bearer ${token}`,
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ plan_key: 'starter' }),
+              });
+            }
+          } catch {}
+        }
+        window.location.href = STRIPE_CUSTOMER_PORTAL_URL;
       });
       bActions.appendChild(cancelSubBtn);
       banner.appendChild(bActions);
