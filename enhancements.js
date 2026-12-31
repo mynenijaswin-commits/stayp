@@ -9571,7 +9571,8 @@
             <div style="font-size:15px;font-weight:800;color:#0f172a;">Billing History</div>
             <div style="font-size:12px;color:#64748b;">Recent Stripe test plan &amp; add-on payments</div>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <a href="${STRIPE_CUSTOMER_PORTAL_URL}" target="_blank" rel="noopener noreferrer" id="sp-bh-payment-method" style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;border:1px solid #0f766e;background:#0f766e;color:#fff;font-size:12px;font-weight:600;text-decoration:none;cursor:pointer;">Change Payment Method &rarr;</a>
             <button type="button" id="sp-bh-csv" style="padding:6px 11px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-size:12px;font-weight:600;cursor:pointer;">Export CSV</button>
           </div>
         `;
