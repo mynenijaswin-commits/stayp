@@ -2569,14 +2569,6 @@
       sBtn.addEventListener('click', openExecStats);
       bActions.appendChild(sBtn);
 
-      const portalBtn = document.createElement('a');
-      portalBtn.href = STRIPE_CUSTOMER_PORTAL_URL;
-      portalBtn.target = '_blank';
-      portalBtn.rel = 'noopener noreferrer';
-      portalBtn.className = 'sp-id-btn';
-      portalBtn.textContent = 'Manage / Cancel in Stripe →';
-      bActions.appendChild(portalBtn);
-
       const cancelSubBtn = document.createElement('button');
       cancelSubBtn.type = 'button';
       cancelSubBtn.className = 'sp-id-btn';
