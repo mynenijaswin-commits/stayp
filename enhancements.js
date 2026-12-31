@@ -9359,8 +9359,9 @@
       setInterval(replaceJwtText, 1000);
     })();
 
-    // Intercept React's add-on purchase buttons and send them to Stripe Test Payment Links
-    // Block disabling/cancelling purchased one-time add-ons with a clear no-refund warning.
+    // Intercept React's add-on purchase & deactivate buttons:
+    // - Activating opens the Stripe Test Payment Link (monthly subscription).
+    // - Deactivating removes the add-on from Supabase and opens Stripe Customer Portal to cancel billing.
     document.addEventListener(
       'click',
       (ev) => {
@@ -9376,22 +9377,67 @@
         );
         if (!matchedAddon) return;
 
-        // Block disabling purchased one-time add-ons
+        const [addonKey, info] = matchedAddon;
+        const ADDON_KEY_TO_ID = {
+          ota_channel_pack: 'ao_ota',
+          advanced_reports_pack: 'ao_rep',
+          marketing_suite: 'ao_mkt',
+          website_builder_pro: 'ao_web',
+          extra_property_slot: 'ao_slot',
+        };
+
+        // Deactivating opens the Stripe Customer Portal so the user can cancel the subscription in Stripe too
         if (/^(deactivate|cancel|remove|disable)\b/i.test(label)) {
           ev.preventDefault();
           ev.stopPropagation();
           if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
-          showToastMessage('One-time add-on purchases cannot be disabled or refunded.');
+          if (!window.confirm(`Deactivate "${info.name}"?\n\nThis will remove it from StayPilot and open the Stripe Customer Portal so you can cancel the monthly subscription.`)) {
+            return;
+          }
+          const addonId = ADDON_KEY_TO_ID[addonKey];
+          const token = getAuthToken();
+          window.open(STRIPE_CUSTOMER_PORTAL_URL, '_blank', 'noopener,noreferrer');
+          if (token && addonId) {
+            const SB_URL = 'https://tpvnrvqjuawsmufxxzwk.supabase.co';
+            const SB_KEY = 'sb_publishable_Ar5pKq2Sc9Ov6uvNBctweQ_J48-hdmV';
+            fetch(`${SB_URL}/rest/v1/organizations?select=id,active_add_ons`, {
+              headers: { apikey: SB_KEY, Authorization: `Bearer ${token}` },
+            })
+              .then((r) => r.json())
+              .then((orgs) => {
+                const org = Array.isArray(orgs) && orgs[0];
+                if (!org) return;
+                const cur = Array.isArray(org.active_add_ons) ? org.active_add_ons : [];
+                const next = cur.filter((id) => id !== addonId && id !== addonKey);
+                return fetch(`${SB_URL}/rest/v1/organizations?id=eq.${encodeURIComponent(org.id)}`, {
+                  method: 'PATCH',
+                  headers: {
+                    apikey: SB_KEY,
+                    Authorization: `Bearer ${token}`,
+                    'Content-Type': 'application/json',
+                  },
+                  body: JSON.stringify({ active_add_ons: next }),
+                });
+              })
+              .then(() => {
+                showToastMessage(`${info.name} deactivated — cancel billing in the Stripe tab that opened.`);
+                setTimeout(() => window.location.reload(), 800);
+              })
+              .catch(() => {
+                showToastMessage('Opened Stripe portal to cancel your subscription.');
+              });
+          } else {
+            showToastMessage('Opened Stripe portal to cancel your subscription.');
+          }
           return;
         }
         if (/^(active|added)/i.test(label)) return;
         if (!/\b(activate|add|enable|buy|subscribe|get|unlock)\b/i.test(label)) return;
 
-        const [, info] = matchedAddon;
         ev.preventDefault();
         ev.stopPropagation();
         if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
-        if (!window.confirm(`Purchase "${info.name}" (One-Time Payment)?\n\nIMPORTANT: This is a one-time payment add-on. All sales are final — NO REFUNDS, and it cannot be cancelled or disabled after purchase. Continue to Stripe checkout?`)) {
+        if (!window.confirm(`Subscribe to "${info.name}" (Monthly)?\n\nYou can deactivate it anytime to open the Stripe portal and cancel billing. Continue to Stripe checkout?`)) {
           return;
         }
         let targetUrl = info.url;
