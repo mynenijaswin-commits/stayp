@@ -1852,10 +1852,10 @@
   const STRIPE_CUSTOMER_PORTAL_URL = 'https://billing.stripe.com/p/login/test_dRm3cvdg059S5Zg69BfAc00';
 
   const STRIPE_PAYMENT_LINKS = {
-    professional: 'https://buy.stripe.com/test_14A6oH0te45ObjAbtVfAc03',
-    enterprise: 'https://buy.stripe.com/test_bJedR90te45O9bsdC3fAc04',
-    scale: 'https://buy.stripe.com/test_9B628rb7SeKsafwcxZfAc05',
-    sovereign: 'https://buy.stripe.com/test_6oU8wP4Ju6dW4Vc8hJfAc06',
+    professional: 'https://buy.stripe.com/test_14A00jcbW8m4fzQ8hJfAc0c',
+    enterprise: 'https://buy.stripe.com/test_dRm14n8ZKauc9bs0PhfAc0d',
+    scale: 'https://buy.stripe.com/test_00w5kD1xi31K73k55xfAc0e',
+    sovereign: 'https://buy.stripe.com/test_6oU3cvgscgSAdrI9lNfAc0f',
   };
 
   const STRIPE_ADDON_LINKS = {
@@ -1894,10 +1894,10 @@
 
   const STRIPE_PLANS_META = {
     starter: { name: 'Starter', monthlyUsd: 0, tagline: 'Free plan • 1 property, up to 10 rooms' },
-    professional: { name: 'Professional', monthlyUsd: 19, tagline: 'Core ADR/RevPAR, 2-way OTA sync & QR passes' },
-    enterprise: { name: 'Enterprise', monthlyUsd: 101, tagline: 'Unlimited properties, GOPPAR, CSV exports & API' },
-    scale: { name: 'Chain Scale', monthlyUsd: 599, tagline: '30/60/90d forecasting, group P&L & rate parity' },
-    sovereign: { name: 'Global Sovereign', monthlyUsd: 1999, tagline: 'Health Index, anomalies, boardroom packs & SSO' },
+    professional: { name: 'Professional', monthlyUsd: 149, tagline: 'One-time payment • Core ADR/RevPAR, 2-way OTA sync & QR passes' },
+    enterprise: { name: 'Enterprise', monthlyUsd: 499, tagline: 'One-time payment • Unlimited properties, GOPPAR, CSV exports & API' },
+    scale: { name: 'Chain Scale', monthlyUsd: 1499, tagline: 'One-time payment • 30/60/90d forecasting, group P&L & rate parity' },
+    sovereign: { name: 'Global Sovereign', monthlyUsd: 3999, tagline: 'One-time payment • Health Index, anomalies, boardroom packs & SSO' },
   };
 
   function formatCardNumberInput(val) {
@@ -9005,7 +9005,7 @@
     // Record & render a working Billing History table on #/billing (plus Stripe invoice portal link)
     (function renderBillingHistoryPanel() {
       const HISTORY_KEY = 'sp_billing_history';
-      const PLAN_PRICES = { starter: 0, professional: 19, enterprise: 101, scale: 599, sovereign: 1999 };
+      const PLAN_PRICES = { starter: 0, professional: 149, enterprise: 499, scale: 1499, sovereign: 3999 };
       const ADDON_PRICES = {
         ota_channel_pack: { name: 'Multi-Channel iCal Sync Pack', price: 6 },
         advanced_reports_pack: { name: 'Executive Report Pack', price: 8 },
