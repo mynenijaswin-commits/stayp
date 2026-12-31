@@ -2140,6 +2140,9 @@
       if (isUpgradeFromPaid) {
         showToastMessage(`Upgrading to ${meta.name} — 40% off forever applied!`);
       }
+      if (!window.confirm(`Purchase the ${meta.name} Plan?\n\nIMPORTANT: All sales are final — NO REFUNDS. Continue to Stripe checkout?`)) {
+        return;
+      }
       const queryParams = [];
       if (isUpgradeFromPaid) queryParams.push('prefilled_promo_code=UPGRADE40F');
       try {
@@ -9334,6 +9337,7 @@
     })();
 
     // Intercept React's add-on purchase buttons and send them to Stripe Test Payment Links
+    // Block disabling/cancelling purchased one-time add-ons with a clear no-refund warning.
     document.addEventListener(
       'click',
       (ev) => {
@@ -9341,30 +9345,43 @@
         const btn = ev.target.closest('button');
         if (!btn || btn.disabled) return;
         const label = (btn.innerText || btn.textContent || '').trim();
-        if (/^(deactivate|cancel|remove|disable|active|added)/i.test(label)) return;
-        if (!/\b(activate|add|enable|buy|subscribe|get|unlock)\b/i.test(label)) return;
         const card = btn.closest('div[class*="border"], div[class*="rounded"], article, section');
         if (!card) return;
         const cardText = (card.innerText || card.textContent || '').toLowerCase();
-        for (const [key, info] of Object.entries(STRIPE_ADDON_LINKS)) {
-          if (cardText.includes(info.name.toLowerCase())) {
-            ev.preventDefault();
-            ev.stopPropagation();
-            if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
-            let targetUrl = info.url;
-            try {
-              const token = getAuthToken();
-              if (token && token.split('.').length === 3) {
-                const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-                if (payload && payload.sub) {
-                  targetUrl = `${info.url}?client_reference_id=${encodeURIComponent(payload.sub)}`;
-                }
-              }
-            } catch {}
-            window.location.href = targetUrl;
-            return;
-          }
+        const matchedAddon = Object.entries(STRIPE_ADDON_LINKS).find(([, info]) =>
+          cardText.includes(info.name.toLowerCase())
+        );
+        if (!matchedAddon) return;
+
+        // Block disabling purchased one-time add-ons
+        if (/^(deactivate|cancel|remove|disable)\b/i.test(label)) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+          showToastMessage('One-time add-on purchases cannot be disabled or refunded.');
+          return;
         }
+        if (/^(active|added)/i.test(label)) return;
+        if (!/\b(activate|add|enable|buy|subscribe|get|unlock)\b/i.test(label)) return;
+
+        const [, info] = matchedAddon;
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (typeof ev.stopImmediatePropagation === 'function') ev.stopImmediatePropagation();
+        if (!window.confirm(`Purchase "${info.name}" (One-Time Payment)?\n\nIMPORTANT: This is a one-time payment add-on. All sales are final — NO REFUNDS, and it cannot be cancelled or disabled after purchase. Continue to Stripe checkout?`)) {
+          return;
+        }
+        let targetUrl = info.url;
+        try {
+          const token = getAuthToken();
+          if (token && token.split('.').length === 3) {
+            const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+            if (payload && payload.sub) {
+              targetUrl = `${info.url}?client_reference_id=${encodeURIComponent(payload.sub)}`;
+            }
+          }
+        } catch {}
+        window.location.href = targetUrl;
       },
       true
     );
