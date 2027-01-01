@@ -1,11 +1,14 @@
-const CACHE_NAME = 'staypilot-pwa-v146';
+const CACHE_NAME = 'staypilot-pwa-v147';
 const PRECACHE_URLS = [
   './',
   './index.html',
   './enhancements.js?v=20261231oldcancel1',
+  './assets/index-C3N308bG.js?v=20261231deltask1',
+  './assets/index-CJsWG2kS.css?v=20261227e',
   './enhancements.css?v=20261231mob3',
   './manifest.webmanifest',
   './icon-192.png',
+  './icon-512.png',
 ];
 
 self.addEventListener('install', (event) => {
