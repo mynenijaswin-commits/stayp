@@ -8684,6 +8684,31 @@
         });
 
         root.appendChild(box);
+
+        // Place "Cancel Membership" right inside the Active/Current Plan area on #/billing
+        const existingActiveCancel = document.getElementById('sp-active-plan-cancel');
+        if (activePlan && activePlan !== 'starter') {
+          if (!existingActiveCancel) {
+            const candidates = Array.from(document.querySelectorAll('#root button, #root span, #root div'));
+            const badge = candidates.find((el) => {
+              if (el.closest('[data-sp-injected]')) return false;
+              const txt = (el.textContent || '').trim();
+              return /^(current plan|active plan)$/i.test(txt) && el.children.length === 0;
+            });
+            if (badge && badge.parentElement) {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.id = 'sp-active-plan-cancel';
+              btn.dataset.spInjected = '1';
+              btn.textContent = 'Cancel Membership';
+              btn.style.cssText = 'margin-left:8px;padding:5px 11px;border-radius:8px;border:1px solid #dc2626;background:#fef2f2;color:#b91c1c;font-size:12px;font-weight:700;cursor:pointer;';
+              btn.addEventListener('click', () => openStripeTestCheckout('starter', btn));
+              badge.parentElement.appendChild(btn);
+            }
+          }
+        } else if (existingActiveCancel) {
+          existingActiveCancel.remove();
+        }
       };
 
       setInterval(renderAuditPanel, 1000);
@@ -9598,7 +9623,6 @@
             <div style="font-size:12px;color:#64748b;">Recent Stripe test plan &amp; add-on payments</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-            ${activePlan && activePlan !== 'starter' ? `<button type="button" id="sp-bh-cancel-sub" style="padding:6px 12px;border-radius:8px;border:1px solid #dc2626;background:#fef2f2;color:#b91c1c;font-size:12px;font-weight:700;cursor:pointer;">Cancel Membership</button>` : ''}
             <a href="${STRIPE_CUSTOMER_PORTAL_URL}" target="_blank" rel="noopener noreferrer" id="sp-bh-payment-method" style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;border:1px solid #0f766e;background:#0f766e;color:#fff;font-size:12px;font-weight:600;text-decoration:none;cursor:pointer;">Change Payment Method &rarr;</a>
             <button type="button" id="sp-bh-csv" style="padding:6px 11px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-size:12px;font-weight:600;cursor:pointer;">Export CSV</button>
           </div>
@@ -9639,11 +9663,6 @@
           box.appendChild(tableWrap);
         }
 
-        const cancelSubBtn = box.querySelector('#sp-bh-cancel-sub');
-        if (cancelSubBtn) {
-          cancelSubBtn.addEventListener('click', () => openStripeTestCheckout('starter', cancelSubBtn));
-        }
-
         const csvBtn = box.querySelector('#sp-bh-csv');
         if (csvBtn) {
           csvBtn.addEventListener('click', () => {
@@ -9664,6 +9683,31 @@
         }
 
         root.appendChild(box);
+
+        // Place "Cancel Membership" right inside the Active/Current Plan area on #/billing
+        const existingActiveCancel = document.getElementById('sp-active-plan-cancel');
+        if (activePlan && activePlan !== 'starter') {
+          if (!existingActiveCancel) {
+            const candidates = Array.from(document.querySelectorAll('#root button, #root span, #root div'));
+            const badge = candidates.find((el) => {
+              if (el.closest('[data-sp-injected]')) return false;
+              const txt = (el.textContent || '').trim();
+              return /^(current plan|active plan)$/i.test(txt) && el.children.length === 0;
+            });
+            if (badge && badge.parentElement) {
+              const btn = document.createElement('button');
+              btn.type = 'button';
+              btn.id = 'sp-active-plan-cancel';
+              btn.dataset.spInjected = '1';
+              btn.textContent = 'Cancel Membership';
+              btn.style.cssText = 'margin-left:8px;padding:5px 11px;border-radius:8px;border:1px solid #dc2626;background:#fef2f2;color:#b91c1c;font-size:12px;font-weight:700;cursor:pointer;';
+              btn.addEventListener('click', () => openStripeTestCheckout('starter', btn));
+              badge.parentElement.appendChild(btn);
+            }
+          }
+        } else if (existingActiveCancel) {
+          existingActiveCancel.remove();
+        }
       };
 
       setInterval(render, 1800);
