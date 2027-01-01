@@ -8684,36 +8684,8 @@
         });
 
         root.appendChild(box);
-
-        // Place "Cancel Membership" right inside the Active/Current Plan area on #/billing
         const existingActiveCancel = document.getElementById('sp-active-plan-cancel');
-        if (activePlan && activePlan !== 'starter') {
-          if (!existingActiveCancel) {
-            const candidates = Array.from(document.querySelectorAll('#root button, #root span, #root div'));
-            const badge = candidates.find((el) => {
-              if (el.closest('[data-sp-injected]')) return false;
-              const txt = (el.textContent || '').trim();
-              return /^(current plan|active plan)$/i.test(txt) && el.children.length === 0;
-            });
-            if (badge && badge.parentElement) {
-              const row = badge.parentElement;
-              row.style.display = 'inline-flex';
-              row.style.alignItems = 'center';
-              row.style.gap = '8px';
-              row.style.flexWrap = 'nowrap';
-              const btn = document.createElement('button');
-              btn.type = 'button';
-              btn.id = 'sp-active-plan-cancel';
-              btn.dataset.spInjected = '1';
-              btn.textContent = 'Cancel Membership';
-              btn.style.cssText = 'padding:5px 11px;border-radius:8px;border:1px solid #dc2626;background:#fef2f2;color:#b91c1c;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;';
-              btn.addEventListener('click', () => openStripeTestCheckout('starter', btn));
-              row.appendChild(btn);
-            }
-          }
-        } else if (existingActiveCancel) {
-          existingActiveCancel.remove();
-        }
+        if (existingActiveCancel) existingActiveCancel.remove();
       };
 
       setInterval(renderAuditPanel, 1000);
@@ -9688,36 +9660,8 @@
         }
 
         root.appendChild(box);
-
-        // Place "Cancel Membership" right inside the Active/Current Plan area on #/billing
         const existingActiveCancel = document.getElementById('sp-active-plan-cancel');
-        if (activePlan && activePlan !== 'starter') {
-          if (!existingActiveCancel) {
-            const candidates = Array.from(document.querySelectorAll('#root button, #root span, #root div'));
-            const badge = candidates.find((el) => {
-              if (el.closest('[data-sp-injected]')) return false;
-              const txt = (el.textContent || '').trim();
-              return /^(current plan|active plan)$/i.test(txt) && el.children.length === 0;
-            });
-            if (badge && badge.parentElement) {
-              const row = badge.parentElement;
-              row.style.display = 'inline-flex';
-              row.style.alignItems = 'center';
-              row.style.gap = '8px';
-              row.style.flexWrap = 'nowrap';
-              const btn = document.createElement('button');
-              btn.type = 'button';
-              btn.id = 'sp-active-plan-cancel';
-              btn.dataset.spInjected = '1';
-              btn.textContent = 'Cancel Membership';
-              btn.style.cssText = 'padding:5px 11px;border-radius:8px;border:1px solid #dc2626;background:#fef2f2;color:#b91c1c;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;';
-              btn.addEventListener('click', () => openStripeTestCheckout('starter', btn));
-              row.appendChild(btn);
-            }
-          }
-        } else if (existingActiveCancel) {
-          existingActiveCancel.remove();
-        }
+        if (existingActiveCancel) existingActiveCancel.remove();
       };
 
       setInterval(render, 1800);
