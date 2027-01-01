@@ -2094,18 +2094,10 @@
     const paidPlans = getPaidPlans();
     const meta = STRIPE_PLANS_META[planKey] || STRIPE_PLANS_META.professional;
 
-    // 1. Require clicking "Cancel Membership" before downgrading to the free Starter plan
+    // 1. Clicking Starter (or Cancel Membership) cancels & downgrades in one shot
     if (planKey === 'starter') {
       if (activePlan === 'starter') {
         showToastMessage('You are already on the Starter (Free) plan.');
-        return;
-      }
-      if (!triggerBtn || triggerBtn.id !== 'sp-active-plan-cancel') {
-        await spConfirmDialog({
-          title: 'Cancel your current membership first',
-          message: `You currently have an active ${(STRIPE_PLANS_META[activePlan] && STRIPE_PLANS_META[activePlan].name) || activePlan} membership. Please click "Cancel Membership" next to your active plan before switching to Starter (Free).`,
-          confirmText: 'OK',
-        });
         return;
       }
       const okDown = await spConfirmDialog({
