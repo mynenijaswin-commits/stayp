@@ -8704,14 +8704,19 @@
               return /^(current plan|active plan)$/i.test(txt) && el.children.length === 0;
             });
             if (badge && badge.parentElement) {
+              const row = badge.parentElement;
+              row.style.display = 'inline-flex';
+              row.style.alignItems = 'center';
+              row.style.gap = '8px';
+              row.style.flexWrap = 'nowrap';
               const btn = document.createElement('button');
               btn.type = 'button';
               btn.id = 'sp-active-plan-cancel';
               btn.dataset.spInjected = '1';
               btn.textContent = 'Cancel Membership';
-              btn.style.cssText = 'margin-left:8px;padding:5px 11px;border-radius:8px;border:1px solid #dc2626;background:#fef2f2;color:#b91c1c;font-size:12px;font-weight:700;cursor:pointer;';
+              btn.style.cssText = 'padding:5px 11px;border-radius:8px;border:1px solid #dc2626;background:#fef2f2;color:#b91c1c;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;';
               btn.addEventListener('click', () => openStripeTestCheckout('starter', btn));
-              badge.parentElement.appendChild(btn);
+              row.appendChild(btn);
             }
           }
         } else if (existingActiveCancel) {
@@ -9703,14 +9708,19 @@
               return /^(current plan|active plan)$/i.test(txt) && el.children.length === 0;
             });
             if (badge && badge.parentElement) {
+              const row = badge.parentElement;
+              row.style.display = 'inline-flex';
+              row.style.alignItems = 'center';
+              row.style.gap = '8px';
+              row.style.flexWrap = 'nowrap';
               const btn = document.createElement('button');
               btn.type = 'button';
               btn.id = 'sp-active-plan-cancel';
               btn.dataset.spInjected = '1';
               btn.textContent = 'Cancel Membership';
-              btn.style.cssText = 'margin-left:8px;padding:5px 11px;border-radius:8px;border:1px solid #dc2626;background:#fef2f2;color:#b91c1c;font-size:12px;font-weight:700;cursor:pointer;';
+              btn.style.cssText = 'padding:5px 11px;border-radius:8px;border:1px solid #dc2626;background:#fef2f2;color:#b91c1c;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;flex-shrink:0;';
               btn.addEventListener('click', () => openStripeTestCheckout('starter', btn));
-              badge.parentElement.appendChild(btn);
+              row.appendChild(btn);
             }
           }
         } else if (existingActiveCancel) {
