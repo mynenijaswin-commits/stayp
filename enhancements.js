@@ -2188,12 +2188,19 @@
       return;
     }
 
-    // 2. If user already bought this paid plan, switch between owned plans immediately with no charge.
-    // Otherwise redirect to the real Stripe-hosted Test Payment Link.
+    // 2. Block switching between paid plans until the current membership is cancelled
     const paymentLink = STRIPE_PAYMENT_LINKS[planKey];
     if (paymentLink) {
       if (planKey === activePlan) {
         showToastMessage(`You are already on the ${meta.name} plan.`);
+        return;
+      }
+      if (activePlan && activePlan !== 'starter') {
+        await spConfirmDialog({
+          title: 'Cancel your current membership first',
+          message: `You currently have an active ${(STRIPE_PLANS_META[activePlan] && STRIPE_PLANS_META[activePlan].name) || activePlan} membership. Please click "Cancel Membership" before switching to ${meta.name}.`,
+          confirmText: 'OK',
+        });
         return;
       }
       if (paidPlans.includes(planKey)) {
@@ -9591,6 +9598,7 @@
             <div style="font-size:12px;color:#64748b;">Recent Stripe test plan &amp; add-on payments</div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            ${activePlan && activePlan !== 'starter' ? `<button type="button" id="sp-bh-cancel-sub" style="padding:6px 12px;border-radius:8px;border:1px solid #dc2626;background:#fef2f2;color:#b91c1c;font-size:12px;font-weight:700;cursor:pointer;">Cancel Membership</button>` : ''}
             <a href="${STRIPE_CUSTOMER_PORTAL_URL}" target="_blank" rel="noopener noreferrer" id="sp-bh-payment-method" style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:8px;border:1px solid #0f766e;background:#0f766e;color:#fff;font-size:12px;font-weight:600;text-decoration:none;cursor:pointer;">Change Payment Method &rarr;</a>
             <button type="button" id="sp-bh-csv" style="padding:6px 11px;border-radius:8px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-size:12px;font-weight:600;cursor:pointer;">Export CSV</button>
           </div>
@@ -9629,6 +9637,11 @@
             </table>
           `;
           box.appendChild(tableWrap);
+        }
+
+        const cancelSubBtn = box.querySelector('#sp-bh-cancel-sub');
+        if (cancelSubBtn) {
+          cancelSubBtn.addEventListener('click', () => openStripeTestCheckout('starter', cancelSubBtn));
         }
 
         const csvBtn = box.querySelector('#sp-bh-csv');
