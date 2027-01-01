@@ -8684,6 +8684,25 @@
         });
 
         root.appendChild(box);
+        // Turn the disabled "Active Plan ✓" button on the paid plan card into a clickable "Cancel Membership" button
+        if (activePlan && activePlan !== 'starter') {
+          const allBtns = Array.from(document.querySelectorAll('#root button'));
+          for (const b of allBtns) {
+            if (b.closest('[data-sp-injected]') || b.closest('aside')) continue;
+            const txt = (b.textContent || '').trim();
+            if (/^active plan/i.test(txt) && !b.dataset.spCancelWired) {
+              b.dataset.spCancelWired = '1';
+              b.disabled = false;
+              b.textContent = 'Cancel Membership';
+              b.style.cssText = 'width:100%;padding:10px 16px;border-radius:10px;border:1px solid #dc2626;background:#fef2f2;color:#b91c1c;font-size:13.5px;font-weight:700;cursor:pointer;';
+              b.addEventListener('click', (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                openStripeTestCheckout('starter', b);
+              });
+            }
+          }
+        }
         const existingActiveCancel = document.getElementById('sp-active-plan-cancel');
         if (existingActiveCancel) existingActiveCancel.remove();
       };
@@ -9660,6 +9679,25 @@
         }
 
         root.appendChild(box);
+        // Turn the disabled "Active Plan ✓" button on the paid plan card into a clickable "Cancel Membership" button
+        if (activePlan && activePlan !== 'starter') {
+          const allBtns = Array.from(document.querySelectorAll('#root button'));
+          for (const b of allBtns) {
+            if (b.closest('[data-sp-injected]') || b.closest('aside')) continue;
+            const txt = (b.textContent || '').trim();
+            if (/^active plan/i.test(txt) && !b.dataset.spCancelWired) {
+              b.dataset.spCancelWired = '1';
+              b.disabled = false;
+              b.textContent = 'Cancel Membership';
+              b.style.cssText = 'width:100%;padding:10px 16px;border-radius:10px;border:1px solid #dc2626;background:#fef2f2;color:#b91c1c;font-size:13.5px;font-weight:700;cursor:pointer;';
+              b.addEventListener('click', (ev) => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                openStripeTestCheckout('starter', b);
+              });
+            }
+          }
+        }
         const existingActiveCancel = document.getElementById('sp-active-plan-cancel');
         if (existingActiveCancel) existingActiveCancel.remove();
       };
