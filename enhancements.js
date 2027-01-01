@@ -9312,11 +9312,11 @@
         const token = getAuthToken();
         if (!token) return;
         try {
-          const hdrs = { apikey: SB_KEY, Authorization: `Bearer ${token}` };
+          const hdrs = { apikey: SB_KEY, Authorization: `Bearer ${token}`, 'Cache-Control': 'no-cache' };
           const [roomsRes, bedsRes, bookingsRes] = await Promise.all([
-            fetch(`${SB_URL}/rest/v1/rooms?select=id,name,room_number,status,kind`, { headers: hdrs }),
-            fetch(`${SB_URL}/rest/v1/beds?select=id,room_id,bed_number,status`, { headers: hdrs }),
-            fetch(`${SB_URL}/rest/v1/bookings?select=id,room_id,bed_id,status,check_in_date,check_out_date&status=in.(confirmed,checked_in)`, { headers: hdrs }),
+            fetch(`${SB_URL}/rest/v1/rooms?select=id,name,room_number,status,kind`, { headers: hdrs, cache: 'no-store' }),
+            fetch(`${SB_URL}/rest/v1/beds?select=id,room_id,bed_number,status`, { headers: hdrs, cache: 'no-store' }),
+            fetch(`${SB_URL}/rest/v1/bookings?select=id,room_id,bed_id,status,check_in_date,check_out_date&status=in.(confirmed,checked_in)`, { headers: hdrs, cache: 'no-store' }),
           ]);
           const rooms = roomsRes.ok ? await roomsRes.json().catch(() => []) : [];
           const beds = bedsRes.ok ? await bedsRes.json().catch(() => []) : [];
@@ -9452,7 +9452,9 @@
         } catch {}
       };
 
-      setInterval(load, 2500);
+      window.addEventListener('hashchange', () => { lastKey = ''; load(); });
+      document.addEventListener('click', () => { setTimeout(() => { lastKey = ''; load(); }, 450); }, { passive: true });
+      setInterval(load, 2000);
     })();
 
     // Record & render a working Billing History table on #/billing (plus Stripe invoice portal link)
