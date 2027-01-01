@@ -2140,6 +2140,23 @@
           if (fnRes.ok) {
             const fnData = await fnRes.json().catch(() => ({}));
             const cancelled = Number(fnData.cancelledSubscriptions || 0);
+            try {
+              const listRes2 = await fetch(`${SB_URL}/rest/v1/organizations?select=id`, {
+                headers: { apikey: SB_KEY, Authorization: `Bearer ${token}` },
+              });
+              const orgs2 = listRes2.ok ? await listRes2.json().catch(() => []) : [];
+              if (Array.isArray(orgs2) && orgs2[0]) {
+                await fetch(`${SB_URL}/rest/v1/organizations?id=eq.${encodeURIComponent(orgs2[0].id)}`, {
+                  method: 'PATCH',
+                  headers: {
+                    apikey: SB_KEY,
+                    Authorization: `Bearer ${token}`,
+                    'Content-Type': 'application/json',
+                  },
+                  body: JSON.stringify({ plan_key: 'starter' }),
+                });
+              }
+            } catch {}
             showToastMessage(
               cancelled > 0
                 ? `Cancelled ${cancelled} Stripe subscription(s) and switched to Starter. Reloading…`
