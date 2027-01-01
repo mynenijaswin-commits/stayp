@@ -9921,7 +9921,7 @@
         if (!btn || btn.disabled) return;
         const label = (btn.innerText || btn.textContent || '').trim();
         let targetPlan = null;
-        if (/^(switch to|upgrade to|choose|select)\s+(starter|free)\b/i.test(label)) {
+        if (/^(switch to|upgrade to|choose|select|downgrade)\b.*(starter|free|keeps data)/i.test(label)) {
           targetPlan = 'starter';
         } else if (/^(switch to|upgrade to|choose|select)\s+professional\b/i.test(label)) {
           targetPlan = 'professional';
