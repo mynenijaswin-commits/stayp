@@ -2614,7 +2614,7 @@
         }
         const okCancel = await spConfirmDialog({
           title: 'Cancel Membership?',
-          message: 'Open the Stripe cancellation page to cancel your membership. Your StayPilot plan will stay active until your subscription is actually cancelled in Stripe.',
+          message: 'Open the Stripe cancellation page to cancel your membership? Your StayPilot account will also be switched back to the free Starter plan.',
           confirmText: 'Open Stripe Portal →',
           danger: true,
           linkUrl: STRIPE_CUSTOMER_PORTAL_URL,
@@ -2622,7 +2622,33 @@
         if (!okCancel) {
           return;
         }
-        showToastMessage('Opened Stripe Portal — your plan stays active until cancelled in Stripe.');
+        try {
+          localStorage.setItem('sp_active_plan', 'starter');
+          localStorage.setItem('sp_paid_plans', JSON.stringify([]));
+        } catch {}
+        const token = getAuthToken();
+        if (token) {
+          const SB_URL = 'https://tpvnrvqjuawsmufxxzwk.supabase.co';
+          const SB_KEY = 'sb_publishable_Ar5pKq2Sc9Ov6uvNBctweQ_J48-hdmV';
+          try {
+            const listRes = await fetch(`${SB_URL}/rest/v1/organizations?select=id`, {
+              headers: { apikey: SB_KEY, Authorization: `Bearer ${token}` },
+            });
+            const orgs = listRes.ok ? await listRes.json().catch(() => []) : [];
+            if (Array.isArray(orgs) && orgs[0]) {
+              await fetch(`${SB_URL}/rest/v1/organizations?id=eq.${encodeURIComponent(orgs[0].id)}`, {
+                method: 'PATCH',
+                headers: {
+                  apikey: SB_KEY,
+                  Authorization: `Bearer ${token}`,
+                  'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({ plan_key: 'starter' }),
+              });
+            }
+          } catch {}
+        }
+        showToastMessage('Switched back to Starter plan — complete cancellation in the Stripe tab.');
       });
       bActions.appendChild(cancelSubBtn);
       banner.appendChild(bActions);
