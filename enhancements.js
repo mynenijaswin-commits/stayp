@@ -8698,7 +8698,7 @@
               b.addEventListener('click', (ev) => {
                 ev.preventDefault();
                 ev.stopPropagation();
-                openStripeTestCheckout('starter', b);
+                window.open(STRIPE_CUSTOMER_PORTAL_URL, '_blank', 'noopener,noreferrer');
               });
             }
           }
@@ -9693,7 +9693,7 @@
               b.addEventListener('click', (ev) => {
                 ev.preventDefault();
                 ev.stopPropagation();
-                openStripeTestCheckout('starter', b);
+                window.open(STRIPE_CUSTOMER_PORTAL_URL, '_blank', 'noopener,noreferrer');
               });
             }
           }
